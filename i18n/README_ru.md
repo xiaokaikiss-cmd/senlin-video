@@ -1,3 +1,5 @@
+<!-- Installation and repository links updated for senlin-video. -->
+
 <div align="center">
 
 <picture>
@@ -11,18 +13,18 @@
 
 Каждый разбор записывается в формате **[VIDEO.md](https://videomd.github.io/videomd/)** — открытом формате, который агенты читают по уровням.
 
-[Сайт](https://www.reavideo.ai) | [中文](README_zh.md) | [English](../README.md) | Русский | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | [বাংলা](README_bn.md) | [Türkçe](README_tr.md)
+[GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | Русский | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | [বাংলা](README_bn.md) | [Türkçe](README_tr.md)
 
 **⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
 
-[![Stars](https://img.shields.io/github/stars/JuneYaooo/rea-video?style=flat)](https://github.com/JuneYaooo/rea-video/stargazers)
+[![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
 [![Output: VIDEO.md](https://img.shields.io/badge/output-VIDEO.md-3d4fd6)](https://videomd.github.io/videomd/)
 
-<a href="https://trendshift.io/repositories/334878" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/334878/daily" alt="JuneYaooo/rea-video | Trendshift" width="250" height="55"></a>
+[![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![Visit our website](https://img.shields.io/badge/Visit%20our%20website-6644D8?style=for-the-badge)](https://www.reavideo.ai) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
 
 ⭐ *Поставьте звезду — так о rea-video узнает больше людей.*
 
@@ -37,7 +39,7 @@
 rea-video рассчитан на работу через ИИ-агента. В Claude Code, Codex или любом другом агенте, который умеет запускать команды, напишите:
 
 ```text
-Установи https://github.com/JuneYaooo/rea-video и разбери это видео: /path/to/video.mp4
+Установи https://github.com/xiaokaikiss-cmd/senlin-video и разбери это видео: /path/to/video.mp4
 ```
 
 Агент сам поставит CLI, разберётся, как с ним работать, и всё прогонит. Понадобятся ffmpeg и Python 3.10+.
@@ -188,7 +190,7 @@ rea-video бесплатный и открытый. Спонсоры помог�
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=JuneYaooo/rea-video&type=Date)](https://star-history.com/#JuneYaooo/rea-video&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=xiaokaikiss-cmd/senlin-video&type=Date)](https://star-history.com/#xiaokaikiss-cmd/senlin-video&Date)
 
 ## FAQ
 
@@ -254,9 +256,9 @@ rea-video пишет его в каждую папку с результатам
 
 ## Сообщество
 
-Вопросы, разборы и идеи для ремейков — в [GitHub Discussions](https://github.com/JuneYaooo/rea-video/discussions). Ещё мы есть в [Discord](https://discord.gg/dZj8D3GqWT). Китайскоязычные пользователи могут найти нас и на [linux.do](https://linux.do/).
+Вопросы, разборы и идеи для ремейков — в [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues). Ещё мы есть в [Discord](https://discord.gg/dZj8D3GqWT). Китайскоязычные пользователи могут найти нас и на [linux.do](https://linux.do/).
 
-Хотите, чтобы мы разобрали видео? Откройте [issue с запросом](https://github.com/JuneYaooo/rea-video/issues/new?template=request_breakdown.yml) со ссылкой — результат опубликуем как пример.
+Хотите, чтобы мы разобрали видео? Откройте [issue с запросом](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) со ссылкой — результат опубликуем как пример.
 
 ## Благодарности
 

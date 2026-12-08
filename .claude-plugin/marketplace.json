@@ -1,7 +1,7 @@
 {
-  "name": "rea-video",
-  "owner": { "name": "June" },
-  "metadata": { "description": "拆解一条视频是怎么做出来的，给出复刻方案。" },
+  "name": "senlin-video",
+  "owner": { "name": "xiaokaikiss-cmd" },
+  "metadata": { "description": "拆解一条视频是怎么做出来的，给出复刻方案。此插件目录已适配 senlin-video。" },
   "plugins": [
     {
       "name": "rea-video",

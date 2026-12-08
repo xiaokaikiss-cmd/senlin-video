@@ -1,3 +1,4 @@
+# Installation instructions updated for senlin-video.
 """Overlay layers: things composited on top of the base picture.
 
 1. Static overlays: pixels that stay frozen while the rest of the shot changes
@@ -129,7 +130,7 @@ def get_ocr():
                 kwargs["use_cls"] = False  # rapidocr-onnxruntime takes it as a constructor option too
             _OCR[lang] = _ocr_engine(**kwargs)
         except Exception as exc:  # pragma: no cover - optional dependency / offline
-            LOG.warning("OCR disabled (pip install 'rea-video[ocr]' to enable; lang=%s): %s", lang, exc)
+            LOG.warning('OCR disabled (pip install "rea-video[ocr] @ git+https://github.com/xiaokaikiss-cmd/senlin-video.git" to enable; lang=%s): %s', lang, exc)
             _OCR[lang] = None
     return _OCR[lang]
 

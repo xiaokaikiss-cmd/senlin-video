@@ -1,6 +1,7 @@
+# Installation instructions updated for senlin-video.
 """Local speech-to-text: what is said and when, without a VLM and without burned-in subtitles.
 
-Optional: `pip install "rea-video[asr]"` (sherpa-onnx, which runs on the onnxruntime stack the stems model
+Optional: `pip install "rea-video[asr] @ git+https://github.com/xiaokaikiss-cmd/senlin-video.git"` (sherpa-onnx, which runs on the onnxruntime stack the stems model
 already uses). The recognizer is SenseVoice (Chinese / English / Japanese / Korean / Cantonese); a voice-activity
 detector cuts the track into spoken stretches first, so every line has a start and an end. About 160 MB is
 downloaded on first use. Run it on the separated vocal stem when there is one: music under the voice is what

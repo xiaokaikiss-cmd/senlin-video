@@ -1,7 +1,8 @@
+# Installation instructions updated for senlin-video.
 """Who speaks when: split the voice track by speaker, and give each speaker a track of their own.
 
 Runs on the separated vocal stem (music under the voice confuses a speaker model as much as a recognizer).
-Three steps, all local on the sherpa-onnx stack the speech recognizer uses (`pip install "rea-video[asr]"`):
+Three steps, all local on the sherpa-onnx stack the speech recognizer uses (`pip install "rea-video[asr] @ git+https://github.com/xiaokaikiss-cmd/senlin-video.git"`):
 
 1. turns: a pyannote segmentation model finds speech, pauses and speaker changes, including two people talking
    at once. Its own grouping of the turns is not used: with several people taking quick turns it mixes them up.

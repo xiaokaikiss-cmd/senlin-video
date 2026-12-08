@@ -1,3 +1,5 @@
+<!-- Installation and repository links updated for senlin-video. -->
+
 # CLI reference
 
 You usually don't need to type these commands: give an agent the repo and a video, and it calls them as described in [SKILL.md](../../skills/rea-video/SKILL.md). This page is for people who want to run the tool themselves or see what the agent is doing. For a guided path, start with [workflow.md](workflow.md).
@@ -7,7 +9,7 @@ You usually don't need to type these commands: give an agent the repo and a vide
 Requires Python ≥ 3.10 and ffmpeg (macOS: `brew install ffmpeg`; Ubuntu: `apt install ffmpeg`).
 
 ```bash
-git clone https://github.com/JuneYaooo/rea-video && cd rea-video
+git clone https://github.com/xiaokaikiss-cmd/senlin-video.git && cd senlin-video
 pip install -e ".[ocr]"          # numpy / opencv / pillow / pyyaml / onnxruntime + optional OCR
 rea-video --help
 bash scripts/install_skill.sh    # optional: installs the CLI and links the skill into the agent directories you have (~/.claude, ~/.codex, ~/.agents, ~/.gemini; ~/.claude if none exist)
@@ -19,8 +21,8 @@ If you install `[ocr]` by hand, the OCR dependency also installs `opencv-python`
 Claude Code can also install the skill as a plugin. The CLI still needs `pip install`, and the skill checks for it first:
 
 ```text
-/plugin marketplace add JuneYaooo/rea-video
-/plugin install rea-video@rea-video
+/plugin marketplace add xiaokaikiss-cmd/senlin-video
+/plugin install rea-video@senlin-video
 ```
 
 The first decompose downloads the audio separation models to `~/.cache/rea-video/models`: about 67 MB for vocals and music, and about 149 MB for sound effects. A 30-second video takes about a minute without a VLM.

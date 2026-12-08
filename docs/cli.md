@@ -1,3 +1,5 @@
+<!-- Installation and repository links updated for senlin-video. -->
+
 # 命令行参考
 
 平时不需要手敲这些命令：把仓库和视频交给 agent，它会按 [SKILL.md](../skills/rea-video/SKILL.md) 调用。这里留给想自己跑、或者想看 agent 在做什么的人。
@@ -7,7 +9,7 @@
 需要 Python ≥ 3.10 和 ffmpeg（macOS：`brew install ffmpeg`；Ubuntu：`apt install ffmpeg`）。
 
 ```bash
-git clone <本仓库> && cd rea-video
+git clone https://github.com/xiaokaikiss-cmd/senlin-video.git && cd senlin-video
 pip install -e ".[ocr]"          # numpy / opencv / pillow / pyyaml / onnxruntime + 可选 OCR
 rea-video --help
 bash scripts/install_skill.sh    # 可选：装 CLI 并把 skill 链接到 ~/.claude/skills、~/.codex/skills、~/.agents/skills
@@ -19,8 +21,8 @@ bash scripts/install_skill.sh    # 可选：装 CLI 并把 skill 链接到 ~/.cl
 Claude Code 也可以按插件装 skill（CLI 仍需 `pip install`，skill 第一步会检查）：
 
 ```text
-/plugin marketplace add JuneYaooo/rea-video
-/plugin install rea-video@rea-video
+/plugin marketplace add xiaokaikiss-cmd/senlin-video
+/plugin install rea-video@senlin-video
 ```
 
 首次拆解会自动下载约 67 MB 的人声分离模型（`~/.cache/rea-video/models`）。一条 30 秒视频不开 VLM 约 1 分钟出结果。

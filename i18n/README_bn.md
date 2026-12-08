@@ -1,3 +1,5 @@
+<!-- Installation and repository links updated for senlin-video. -->
+
 <div align="center">
 
 <picture>
@@ -11,18 +13,18 @@
 
 প্রতিটি বিশ্লেষণ লেখা হয় **[VIDEO.md](https://videomd.github.io/videomd/)** ফরম্যাটে: একটি ওপেন ফরম্যাট, যা এজেন্ট স্তরে স্তরে পড়ে।
 
-[ওয়েবসাইট](https://www.reavideo.ai) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | বাংলা | [Türkçe](README_tr.md)
+[GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | বাংলা | [Türkçe](README_tr.md)
 
 **⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
 
-[![Stars](https://img.shields.io/github/stars/JuneYaooo/rea-video?style=flat)](https://github.com/JuneYaooo/rea-video/stargazers)
+[![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
 [![Output: VIDEO.md](https://img.shields.io/badge/output-VIDEO.md-3d4fd6)](https://videomd.github.io/videomd/)
 
-<a href="https://trendshift.io/repositories/334878" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/334878/daily" alt="JuneYaooo/rea-video | Trendshift" width="250" height="55"></a>
+[![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![Visit our website](https://img.shields.io/badge/Visit%20our%20website-6644D8?style=for-the-badge)](https://www.reavideo.ai) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
 
 ⭐ *কাজে লাগলে রিপোতে একটা Star দিন, তাতে আরও মানুষ rea-video খুঁজে পাবে!*
 
@@ -37,7 +39,7 @@
 rea-video বানানো হয়েছে AI এজেন্টের জন্য। Claude Code, Codex বা কমান্ড চালাতে পারে এমন যেকোনো এজেন্টকে শুধু বলুন:
 
 ```text
-https://github.com/JuneYaooo/rea-video ইনস্টল করো, তারপর এই ভিডিওটা বিশ্লেষণ করো: /path/to/video.mp4
+https://github.com/xiaokaikiss-cmd/senlin-video ইনস্টল করো, তারপর এই ভিডিওটা বিশ্লেষণ করো: /path/to/video.mp4
 ```
 
 এজেন্ট নিজেই CLI ইনস্টল করবে, কাজের ধাপগুলো শিখে নেবে আর শুরু থেকে শেষ পর্যন্ত পুরোটা চালাবে। আপনার লাগবে শুধু ffmpeg আর Python 3.10+।
@@ -188,7 +190,7 @@ rea-video বিনামূল্যে ও ওপেন সোর্স। স
 
 ## স্টার হিস্ট্রি
 
-[![Star History Chart](https://api.star-history.com/svg?repos=JuneYaooo/rea-video&type=Date)](https://star-history.com/#JuneYaooo/rea-video&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=xiaokaikiss-cmd/senlin-video&type=Date)](https://star-history.com/#xiaokaikiss-cmd/senlin-video&Date)
 
 ## সাধারণ প্রশ্ন
 
@@ -255,9 +257,9 @@ rea-video প্রতিটি আউটপুট ফোল্ডারে এ�
 
 ## কমিউনিটি
 
-প্রশ্ন, বিশ্লেষণ আর রিমেকের আইডিয়া: [GitHub Discussions](https://github.com/JuneYaooo/rea-video/discussions)। আমাদের সাথে আড্ডা দিন [Discord](https://discord.gg/dZj8D3GqWT)-এ। চীনা ভাষাভাষীরা [linux.do](https://linux.do/)-তেও আমাদের পাবেন।
+প্রশ্ন, বিশ্লেষণ আর রিমেকের আইডিয়া: [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues)। আমাদের সাথে আড্ডা দিন [Discord](https://discord.gg/dZj8D3GqWT)-এ। চীনা ভাষাভাষীরা [linux.do](https://linux.do/)-তেও আমাদের পাবেন।
 
-কোনো ভিডিও বিশ্লেষণ করাতে চান? লিংকসহ একটি [রিকোয়েস্ট ইস্যু](https://github.com/JuneYaooo/rea-video/issues/new?template=request_breakdown.yml) খুলুন, আমরা ফলাফলটা একটি কেস হিসেবে প্রকাশ করব।
+কোনো ভিডিও বিশ্লেষণ করাতে চান? লিংকসহ একটি [রিকোয়েস্ট ইস্যু](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) খুলুন, আমরা ফলাফলটা একটি কেস হিসেবে প্রকাশ করব।
 
 ## কৃতজ্ঞতা
 
