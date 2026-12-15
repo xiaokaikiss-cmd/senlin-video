@@ -1,4 +1,4 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
 
 <div align="center">
 
@@ -15,8 +15,6 @@ Her çözümleme, ajanların katman katman okuduğu açık bir format olan **[VI
 
 [GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | [বাংলা](README_bn.md) | Türkçe
 
-**⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
-
 [![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
@@ -24,19 +22,19 @@ Her çözümleme, ajanların katman katman okuduğu açık bir format olan **[VI
 
 [![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video)
 
-⭐ *rea-video'yu daha çok kişinin bulmasına yardım et: bu repoya bir yıldız ver!*
+⭐ *senlin-video'yu daha çok kişinin bulmasına yardım et: bu repoya bir yıldız ver!*
 
 <img src="../docs/cases/demo.gif" width="440" alt="Solda: telefonla çekilmiş orijinal TikTok videosu; sağda: başka bir ürünle yapılmış yapay zekâ versiyonu">
 
-Solda telefonla çekilmiş bir TikTok reklamı var. Sağda başka bir ürünle yapılmış yapay zekâ versiyonu. rea-video'nun kararı: soldaki tamamen gerçek çekim, tek mekân ve iki kamera konumu; sağdaki tamamen yapay zekâ, 3 üretimde 8 çekim.
+Solda telefonla çekilmiş bir TikTok reklamı var. Sağda başka bir ürünle yapılmış yapay zekâ versiyonu. senlin-video'nun kararı: soldaki tamamen gerçek çekim, tek mekân ve iki kamera konumu; sağdaki tamamen yapay zekâ, 3 üretimde 8 çekim.
 
 </div>
 
 ## Hızlı başlangıç
 
-rea-video yapay zekâ ajanları için yapıldı. Claude Code, Codex ya da komut çalıştırabilen herhangi bir ajana şunu söyle:
+senlin-video yapay zekâ ajanları için yapıldı. Claude Code, Codex ya da komut çalıştırabilen herhangi bir ajana şunu söyle:
 
 ```text
 Install https://github.com/xiaokaikiss-cmd/senlin-video, then break down this video: /path/to/video.mp4
@@ -118,7 +116,7 @@ Tamamı gerçek çekim: tepeden bakan bir telefon düzeneği, tek bir halı, tek
 
 ## Yeniden yapımlar
 
-rea-video bir videoyu çözümledikten sonra [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) içindeki yeniden yapım tarifi; orijinalin kamerasını, hareketini, temposunu ve geçişlerini koruyup yalnızca seçtiğin öğeleri değiştiren yeni bir versiyon üretir.
+senlin-video bir videoyu çözümledikten sonra [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) içindeki yeniden yapım tarifi; orijinalin kamerasını, hareketini, temposunu ve geçişlerini koruyup yalnızca seçtiğin öğeleri değiştiren yeni bir versiyon üretir.
 Bunlar kendi sunucumuzda çalışan bir MiniMax H3 ile yapıldı: hareket referansı olarak orijinal çekim, görünüm için de öğeleri değiştirilmiş ana kareler (gpt-image-2) kullanıldı.
 Aşağıda OiiOii'nin WeChat makalelerinde gösterdiği üç yeniden yapım var. Her birinin iki versiyonunu yaptık: biri OiiOii ile aynı değişiklikle, diğeri ayrıca konuyu, mekânı ve aksesuarları da değiştirerek.
 Her GIF dört versiyonu senkronize oynatır: orijinal, OiiOii'nin yeniden yapımı, bizim yeniden yapımımız ve öğe değiştirilmiş versiyon.
@@ -146,23 +144,6 @@ Aynı değişiklik: özgün yeni bir ürün, İngilizce çıkartma → Çince al
 
 HD karşılaştırma videoları orijinal sesi kullanır. Orijinaller ve OiiOii versiyonları makalelerden alınmıştır ve yalnızca karşılaştırma amacıyla gösterilmektedir.
 
-Yeniden yapımı barındırılan bir yapay zekâ video editörü olan [ChatCut](https://chatcut.io/r/github-e4rd) ile de yapabilirsin: kurulacak model yok ve üretilen çekimler düzenlemeye devam edebileceğin bir zaman çizelgesine yerleşir. <sub>Sponsor</sub>
-
-## Sponsorlar
-
-rea-video ücretsiz ve açık kaynaktır. Sponsorlar bakımının sürmesine yardım ediyor.
-
-<table><tr>
-<td align="center" width="200"><a href="https://chatcut.io/r/github-e4rd"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/chatcut-logo-light.svg">
-  <img src="../docs/brand/chatcut-logo-dark.svg" height="32" alt="ChatCut">
-</picture></a></td>
-<td><b><a href="https://chatcut.io/r/github-e4rd">ChatCut</a></b>, Claude Code ve Codex için çekimleri üreten, onları bir zaman çizelgesinde kurgulayan ve bitmiş videoyu dışa aktaran bir yapay zekâ video editörüdür.<br>
-<a href="https://chatcut.io/r/github-e4rd">ChatCut'ı ücretsiz dene</a></td>
-</tr></table>
-
-<sub>Sponsorlu · <a href="https://reavideo.ai/en/contact/">Sponsor ol</a></sub>
-
 ## Doğruluk
 
 "Nasıl yapıldı" kararının çekim süresine göre ağırlıklandırılmış doğruluğu:
@@ -181,7 +162,7 @@ Gerçek materyal tespiti %97–99; elle etiketlenmiş dokuz klipte çekim sını
 
 ## Nasıl çalışır
 
-![rea-video iş akışı](../docs/flow/rea-flow_tr.svg)
+![senlin-video iş akışı](../docs/flow/rea-flow_tr.svg)
 
 1. Ayır: videoyu çekimlere böl ve sesi konuşma, müzik ve efektler olarak ayır.
 2. Kanıt topla: ölç (kare temposu, sensör gürültüsü, görüntünün tamamının tek bir düz düzlem gibi hareket edip etmediği, meta verideki AIGC etiketleri), bak (eller, yazılar, fizik) ve dinle (BPM, ton, şarkı mı konuşma mı).
@@ -201,7 +182,7 @@ Gerçek materyal tespiti %97–99; elle etiketlenmiş dokuz klipte çekim sını
 
 Orijinalin nasıl yapıldığını sormaz. Gerçek çekim bir kaynak da aynı akıştan geçer; kaç kamera kullanıldığını ya da nasıl ışıklandırıldığını söylemez. Hangi yapay zekâ videolarını yakalayabildiği desteklediği modellere bağlıdır: Kling ya da Veo yok, ayrı bir avatar ya da 3D yolu yok, yapay zekâ müziği yok (kendin getirirsin). En güçlü olduğu alan bir senaryoyu izleyen kameraya konuşma, podcast ve röportaj videoları; müziğe dayalı kurgularda, ürün hareketli grafiklerinde ve sinematik kısa filmlerde daha zayıf.
 
-rea-video video render etmez. Çekim çekim bir şeyin çekildiğini mi, yapay zekâyla mı üretildiğini mi, kodla mı yapıldığını mı bulur, sonra her biri için bir çekim planı, istemler ya da bir kod yaklaşımı verir. Hızlıca benzerini yapmak için Hypit daha hızlıdır. Orijinalin nasıl yapıldığını anlamak ve onu ucuza yeniden yapmak için rea-video'yu kullan. İkisi birlikte de rahatça çalışır.
+senlin-video video render etmez. Çekim çekim bir şeyin çekildiğini mi, yapay zekâyla mı üretildiğini mi, kodla mı yapıldığını mı bulur, sonra her biri için bir çekim planı, istemler ya da bir kod yaklaşımı verir. Hızlıca benzerini yapmak için Hypit daha hızlıdır. Orijinalin nasıl yapıldığını anlamak ve onu ucuza yeniden yapmak için senlin-video'yu kullan. İkisi birlikte de rahatça çalışır.
 
 </details>
 
@@ -222,23 +203,23 @@ Kısmen. [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) kuruluysa
 <details>
 <summary>Çok bölümlü bir kısa diziyi çözümleyebilir mi?</summary>
 
-rea-video bir seferde tek bir video üzerinde çalışır. Süren bir hikâyesi olan çok bölümlü kısa diziler için [rea-toon](https://github.com/JuneYaooo/rea-toon)'a bak.
+senlin-video bir seferde tek bir video üzerinde çalışır.
 
 </details>
 
 <details>
-<summary>VIDEO.md nedir ve rea-video neden bir tane yazıyor?</summary>
+<summary>VIDEO.md nedir ve senlin-video neden bir tane yazıyor?</summary>
 
 Her becerinin (skill) bir `SKILL.md`'si vardır; her videonun da bir `VIDEO.md`'si olur. Bu, video çözümlemeleri için, modellerin yalnızca bir sorunun ihtiyaç duyduğu kısmı okuması için yapılmış açık bir formattır. Tam bir çözümleme yüz binlerce token tutar; VIDEO.md bunu seviyelere ayırır: birkaç yüz token'lık bir kart, bir genel bakış ve harita, çekim başına bir satır olan bir zaman çizelgesi, sonra çekim başına bir dosya. Her dosya kendi boyutunu belirtir ve ekranda görülen, araçların çıkardığı sonuçlardan ayrı tutulur.
 
-rea-video her çıktı klasörüne bir tane yazar (`out/ref/VIDEO.md`) ve agent becerisi ham veri yerine onu okur. Diğer ajanlar ve araçlar rea-video'yu bilmeden onu okuyabilir: `pip install videomd`, ardından `videomd check out/ref`. Spesifikasyon ve rehberler [videomd.github.io/videomd](https://videomd.github.io/videomd/) adresinde.
+senlin-video her çıktı klasörüne bir tane yazar (`out/ref/VIDEO.md`) ve agent becerisi ham veri yerine onu okur. Diğer ajanlar ve araçlar senlin-video'yu bilmeden onu okuyabilir: `pip install videomd`, ardından `videomd check out/ref`. Spesifikasyon ve rehberler [videomd.github.io/videomd](https://videomd.github.io/videomd/) adresinde.
 
 </details>
 
 <details>
 <summary>Başkasının videosunu doğrudan yeniden paylaşabilir miyim?</summary>
 
-Hayır. rea-video bir videonun yapısını, temposunu ve tekniklerini öğrenmek, sonra onu hakkına sahip olduğun materyalle yeniden yapmak içindir. Başkalarının görüntülerini, müziğini, karakterlerini ya da suretini yeniden kullanma. Yayınlarken platform kurallarına ve yerel yapay zekâ içeriği etiketleme gerekliliklerine uy.
+Hayır. senlin-video bir videonun yapısını, temposunu ve tekniklerini öğrenmek, sonra onu hakkına sahip olduğun materyalle yeniden yapmak içindir. Başkalarının görüntülerini, müziğini, karakterlerini ya da suretini yeniden kullanma. Yayınlarken platform kurallarına ve yerel yapay zekâ içeriği etiketleme gerekliliklerine uy.
 
 </details>
 
@@ -257,7 +238,7 @@ Belgeler şimdilik Çince.
 
 ## Topluluk
 
-Sorular, çözümlemeler ve yeniden yapım fikirleri: [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues). [Discord](https://discord.gg/dZj8D3GqWT)'da bizimle sohbet et. Çince konuşanlar bizi [linux.do](https://linux.do/)'da da bulabilir.
+Sorular, çözümlemeler ve yeniden yapım fikirleri: [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues).
 
 Bir videonun çözümlenmesini mi istiyorsun? Bağlantısıyla bir [istek issue'su](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) aç; sonucu bir örnek olarak yayınlayalım.
 

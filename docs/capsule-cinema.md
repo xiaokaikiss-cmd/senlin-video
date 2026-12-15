@@ -1,6 +1,8 @@
+<!-- Updated project branding for senlin-video. -->
+
 # capsule-cinema 对接
 
-`remake`、`remake-run`、`assemble` 会调用 `<capsule-root>/scripts/remake_reference.py`，`capsule-draft` 会用 **capsule-cinema 自己的 Python 环境**运行 `rea_video/integrations/to_capsule.py`（读取它的 `.env`）。解释器按 `--python` > `$CAPSULE_CINEMA_PYTHON` > `<capsule-root>/.venv/bin/python` 的顺序找。rea-video 本身只依赖 numpy/opencv/pillow/pyyaml。
+`remake`、`remake-run`、`assemble` 会调用 `<capsule-root>/scripts/remake_reference.py`，`capsule-draft` 会用 **capsule-cinema 自己的 Python 环境**运行 `rea_video/integrations/to_capsule.py`（读取它的 `.env`）。解释器按 `--python` > `$CAPSULE_CINEMA_PYTHON` > `<capsule-root>/.venv/bin/python` 的顺序找。senlin-video 本身只依赖 numpy/opencv/pillow/pyyaml。
 
 ```bash
 CC=~/code/github/capsule-cinema          # capsule-cinema 仓库
@@ -8,7 +10,7 @@ CC=~/code/github/capsule-cinema          # capsule-cinema 仓库
 # 1) 拆解（建议开 VLM，复用 capsule-cinema 的 Gemini 配置）
 rea-video --env-file $CC/.env decompose ref.mp4 -o out/ref --vlm
 
-# 2a) 生成胶囊草稿（不改 capsule-cinema 代码；通过 tool_factory 注入 rea-video 的拆解结果）
+# 2a) 生成胶囊草稿（不改 capsule-cinema 代码；通过 tool_factory 注入 senlin-video 的拆解结果）
 rea-video capsule-draft out/ref/breakdown.json \
     --capsule-root $CC --capsule-name my_ref_remake            # 加 --write-capsule 才落盘到 capsules/
 

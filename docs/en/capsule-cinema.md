@@ -1,6 +1,8 @@
+<!-- Updated project branding for senlin-video. -->
+
 # Using capsule-cinema
 
-`remake-run`, `assemble` and `remake` run capsule-cinema's `scripts/remake_reference.py`, and `capsule-draft` runs this package's `rea_video/integrations/to_capsule.py`. Both run in **capsule-cinema's own Python environment**, so they can import its code and read its `.env`. The interpreter is chosen in this order: `--python` (on `remake-run` and `capsule-draft`) > `$CAPSULE_CINEMA_PYTHON` > `<capsule-root>/.venv/bin/python` > the current interpreter. rea-video's own required dependencies are numpy, OpenCV, Pillow, PyYAML, videomd and onnxruntime.
+`remake-run`, `assemble` and `remake` run capsule-cinema's `scripts/remake_reference.py`, and `capsule-draft` runs this package's `rea_video/integrations/to_capsule.py`. Both run in **capsule-cinema's own Python environment**, so they can import its code and read its `.env`. The interpreter is chosen in this order: `--python` (on `remake-run` and `capsule-draft`) > `$CAPSULE_CINEMA_PYTHON` > `<capsule-root>/.venv/bin/python` > the current interpreter. senlin-video's own required dependencies are numpy, OpenCV, Pillow, PyYAML, videomd and onnxruntime.
 
 ```bash
 CC=~/code/github/capsule-cinema          # capsule-cinema repo

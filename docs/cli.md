@@ -6,6 +6,8 @@
 
 ## 安装
 
+为兼容已有脚本，senlin-video 的命令、技能名和插件标识沿用 `rea-video`。
+
 需要 Python ≥ 3.10 和 ffmpeg（macOS：`brew install ffmpeg`；Ubuntu：`apt install ffmpeg`）。
 
 ```bash
@@ -15,7 +17,7 @@ rea-video --help
 bash scripts/install_skill.sh    # 可选：装 CLI 并把 skill 链接到 ~/.claude/skills、~/.codex/skills、~/.agents/skills
 ```
 
-手动装了 `[ocr]` 时，OCR 依赖会再装一套 `opencv-python`，和 rea-video 用的 `opencv-python-headless` 抢同一个 `cv2` 目录。装完跑一次：
+手动装了 `[ocr]` 时，OCR 依赖会再装一套 `opencv-python`，和 senlin-video 用的 `opencv-python-headless` 抢同一个 `cv2` 目录。装完跑一次：
 `pip uninstall -y opencv-python && pip install --force-reinstall --no-deps "opencv-python-headless>=4.8,<5"`（`install_skill.sh` 会自动做）。
 
 Claude Code 也可以按插件装 skill（CLI 仍需 `pip install`，skill 第一步会检查）：

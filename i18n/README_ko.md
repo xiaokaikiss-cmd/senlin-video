@@ -1,4 +1,4 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
 
 <div align="center">
 
@@ -15,8 +15,6 @@
 
 [GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | 한국어 | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | [বাংলা](README_bn.md) | [Türkçe](README_tr.md)
 
-**⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
-
 [![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
@@ -24,19 +22,19 @@
 
 [![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video)
 
-⭐ *더 많은 사람이 rea-video를 찾을 수 있게 Star 한 번 눌러 주세요!*
+⭐ *더 많은 사람이 senlin-video를 찾을 수 있게 Star 한 번 눌러 주세요!*
 
 <img src="../docs/cases/demo.gif" width="440" alt="왼쪽: 휴대폰으로 촬영한 TikTok 원본, 오른쪽: 다른 제품으로 바꾼 누군가의 AI 리메이크">
 
-왼쪽은 휴대폰으로 찍은 TikTok 광고, 오른쪽은 제품만 바꾼 AI 리메이크입니다. rea-video 판정: 왼쪽은 전부 실사로 세트 하나에 카메라 위치 두 곳, 오른쪽은 전부 AI로 8개 샷을 3번에 나눠 생성.
+왼쪽은 휴대폰으로 찍은 TikTok 광고, 오른쪽은 제품만 바꾼 AI 리메이크입니다. senlin-video 판정: 왼쪽은 전부 실사로 세트 하나에 카메라 위치 두 곳, 오른쪽은 전부 AI로 8개 샷을 3번에 나눠 생성.
 
 </div>
 
 ## 빠른 시작
 
-rea-video는 AI 에이전트가 쓰라고 만든 도구입니다. Claude Code, Codex처럼 명령을 실행할 수 있는 에이전트에게 이렇게 말하면 됩니다.
+senlin-video는 AI 에이전트가 쓰라고 만든 도구입니다. Claude Code, Codex처럼 명령을 실행할 수 있는 에이전트에게 이렇게 말하면 됩니다.
 
 ```text
 https://github.com/xiaokaikiss-cmd/senlin-video 설치하고 이 영상 분석해 줘: /path/to/video.mp4
@@ -118,7 +116,7 @@ AI 캐릭터 대화 + 코드로 만든 UI + 실제 화면 녹화 8초. 대화 �
 
 ## 리메이크
 
-rea-video로 영상을 분석한 뒤 [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema)의 리메이크 레시피로 새 버전을 만듭니다. 카메라, 움직임, 템포, 전환은 원본 그대로 두고 고른 요소만 바꿉니다.
+senlin-video로 영상을 분석한 뒤 [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema)의 리메이크 레시피로 새 버전을 만듭니다. 카메라, 움직임, 템포, 전환은 원본 그대로 두고 고른 요소만 바꿉니다.
 아래 결과는 직접 띄운 MiniMax H3로 만들었습니다. 원본 샷은 모션 레퍼런스로, 요소를 바꾼 키프레임(gpt-image-2)은 룩 레퍼런스로 썼습니다.
 OiiOii가 WeChat 글에서 보여 준 리메이크 세 편을 골라 편마다 두 버전씩 만들었습니다. 하나는 OiiOii와 똑같이 바꾼 버전, 다른 하나는 주인공·배경·소품까지 바꾼 버전입니다.
 GIF마다 원본, OiiOii 리메이크, 우리 리메이크, 요소 교체 버전 네 개가 동시에 재생됩니다.
@@ -146,23 +144,6 @@ GIF마다 원본, OiiOii 리메이크, 우리 리메이크, 요소 교체 버전
 
 HD 비교 영상에는 원본 오디오를 썼습니다. 원본과 OiiOii 버전은 해당 글에서 가져왔고, 비교용으로만 보여 드립니다.
 
-[ChatCut](https://chatcut.io/r/github-e4rd)로 리메이크할 수도 있습니다. 모델을 직접 설정할 필요 없이, 생성된 샷이 바로 타임라인에 들어가 이어서 편집할 수 있습니다. <sub>스폰서</sub>
-
-## 스폰서
-
-rea-video는 무료 오픈소스입니다. 스폰서의 지원으로 꾸준히 유지보수하고 있습니다.
-
-<table><tr>
-<td align="center" width="200"><a href="https://chatcut.io/r/github-e4rd"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/chatcut-logo-light.svg">
-  <img src="../docs/brand/chatcut-logo-dark.svg" height="32" alt="ChatCut">
-</picture></a></td>
-<td><b><a href="https://chatcut.io/r/github-e4rd">ChatCut</a></b>는 Claude Code와 Codex에서 쓰는 AI 영상 편집 도구로, 샷을 생성하고 타임라인에서 편집해 완성된 영상을 내보냅니다.<br>
-<a href="https://chatcut.io/r/github-e4rd">ChatCut 무료로 써 보기</a></td>
-</tr></table>
-
-<sub>스폰서 · <a href="https://reavideo.ai/en/contact/">스폰서 되기</a></sub>
-
 ## 정확도
 
 제작 방식 판정 정확도(샷 길이로 가중):
@@ -181,7 +162,7 @@ rea-video는 무료 오픈소스입니다. 스폰서의 지원으로 꾸준히 �
 
 ## 작동 방식
 
-![rea-video 파이프라인](../docs/flow/rea-flow_ko.svg)
+![senlin-video 파이프라인](../docs/flow/rea-flow_ko.svg)
 
 1. 분할: 영상을 샷 단위로 자르고, 오디오는 음성·음악·효과음으로 나눕니다.
 2. 근거 수집: 프레임을 측정하고(프레임 케이던스, 센서 노이즈, 화면 전체가 하나의 평면처럼 패닝하는지, 메타데이터의 AIGC 태그), 이미지를 보고(손, 글자, 물리 법칙), 소리를 듣습니다(BPM, 키, 노래인지 말인지).
@@ -201,7 +182,7 @@ rea-video는 무료 오픈소스입니다. 스폰서의 지원으로 꾸준히 �
 
 원본을 어떻게 만들었는지는 따지지 않습니다. 실사 원본도 같은 파이프라인을 타기 때문에 카메라를 몇 대 썼는지, 조명을 어떻게 쳤는지는 알려 주지 않습니다. 어떤 AI 영상까지 따라 만들 수 있는지는 갖춘 모델에 달려 있습니다. Kling이나 Veo는 없고, 아바타나 3D 전용 경로도 없고, AI 음악도 없어서 음악은 직접 준비해야 합니다. 대본대로 가는 토킹헤드, 팟캐스트, 인터뷰 영상에 가장 강하고, 음악 중심 편집, 제품 모션 그래픽, 시네마틱 숏폼에는 약한 편입니다.
 
-rea-video는 영상을 렌더링하지 않습니다. 샷마다 찍은 건지, AI로 생성한 건지, 코드로 만든 건지 가려낸 다음 각각에 맞는 촬영 계획, 프롬프트, 코드 접근법을 알려 줍니다. 비슷한 영상을 빨리 뽑고 싶다면 Hypit이 더 빠릅니다. 원본이 어떻게 만들어졌는지 이해하고 싸게 리메이크하고 싶다면 rea-video를 쓰세요. 둘을 같이 써도 괜찮습니다.
+senlin-video는 영상을 렌더링하지 않습니다. 샷마다 찍은 건지, AI로 생성한 건지, 코드로 만든 건지 가려낸 다음 각각에 맞는 촬영 계획, 프롬프트, 코드 접근법을 알려 줍니다. 비슷한 영상을 빨리 뽑고 싶다면 Hypit이 더 빠릅니다. 원본이 어떻게 만들어졌는지 이해하고 싸게 리메이크하고 싶다면 senlin-video를 쓰세요. 둘을 같이 써도 괜찮습니다.
 
 </details>
 
@@ -222,23 +203,23 @@ rea-video는 영상을 렌더링하지 않습니다. 샷마다 찍은 건지, AI
 <details>
 <summary>여러 회차로 이어지는 숏드라마도 분석할 수 있나요?</summary>
 
-rea-video는 영상 한 편만 다룹니다. 여러 회차로 이야기가 이어지는 숏드라마는 [rea-toon](https://github.com/JuneYaooo/rea-toon)을 참고하세요.
+senlin-video는 영상 한 편만 다룹니다.
 
 </details>
 
 <details>
-<summary>VIDEO.md는 무엇이고, rea-video는 왜 이것을 만드나요?</summary>
+<summary>VIDEO.md는 무엇이고, senlin-video는 왜 이것을 만드나요?</summary>
 
 스킬마다 `SKILL.md`가 있듯이, 영상마다 `VIDEO.md`가 있습니다. 모델이 질문에 필요한 부분만 읽도록 만든 영상 분석용 오픈 포맷입니다. 영상 하나의 전체 분석 데이터는 수십만 토큰에 이르지만, VIDEO.md는 이를 단계로 나눕니다: 수백 토큰의 카드, 개요와 지도, 샷당 한 줄의 타임라인, 그리고 샷당 한 파일. 각 파일은 자기 크기를 밝히고, 화면에 보이는 것과 도구가 추정한 것은 따로 적습니다.
 
-rea-video는 출력 폴더마다 하나씩 만들고(`out/ref/VIDEO.md`), 에이전트 스킬은 원본 데이터 대신 이것을 읽습니다. 다른 에이전트와 도구도 rea-video를 몰라도 읽을 수 있습니다: `pip install videomd` 후 `videomd check out/ref`. 사양과 가이드는 [videomd.github.io/videomd](https://videomd.github.io/videomd/)에 있습니다.
+senlin-video는 출력 폴더마다 하나씩 만들고(`out/ref/VIDEO.md`), 에이전트 스킬은 원본 데이터 대신 이것을 읽습니다. 다른 에이전트와 도구도 senlin-video를 몰라도 읽을 수 있습니다: `pip install videomd` 후 `videomd check out/ref`. 사양과 가이드는 [videomd.github.io/videomd](https://videomd.github.io/videomd/)에 있습니다.
 
 </details>
 
 <details>
 <summary>남의 영상을 그대로 다시 올려도 되나요?</summary>
 
-안 됩니다. rea-video는 영상의 구조, 템포, 기법을 배워서 내가 권리를 가진 소재로 다시 만들기 위한 도구입니다. 다른 사람의 영상, 음악, 캐릭터, 초상은 가져다 쓰지 마세요. 올릴 때는 플랫폼 규정과 지역별 AI 콘텐츠 표시 규정을 지켜 주세요.
+안 됩니다. senlin-video는 영상의 구조, 템포, 기법을 배워서 내가 권리를 가진 소재로 다시 만들기 위한 도구입니다. 다른 사람의 영상, 음악, 캐릭터, 초상은 가져다 쓰지 마세요. 올릴 때는 플랫폼 규정과 지역별 AI 콘텐츠 표시 규정을 지켜 주세요.
 
 </details>
 
@@ -256,7 +237,7 @@ rea-video는 출력 폴더마다 하나씩 만들고(`out/ref/VIDEO.md`), 에이
 
 ## 커뮤니티
 
-질문, 분석 사례, 리메이크 아이디어는 [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues)에 남겨 주세요. [Discord](https://discord.gg/dZj8D3GqWT)에서도 이야기 나눌 수 있습니다. 중국어 사용자라면 [linux.do](https://linux.do/)에서도 만날 수 있습니다.
+질문, 분석 사례, 리메이크 아이디어는 [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues)에 남겨 주세요.
 
 분석해 봤으면 하는 영상이 있나요? 링크를 담아 [요청 이슈](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml)를 열어 주시면 결과를 사례로 공개합니다.
 

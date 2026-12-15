@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from .readings import shot_description, shot_overlay_text
-from . import aspects, entities, narrative, performance, playbook
+from . import PROJECT_NAME, aspects, entities, narrative, performance, playbook
 from .classify import LABEL_ZH, mix_text
 from .i18n import LangDict, T, join, lang, semi, shot_ids
 from .packaging import cue_rows, layer_name, anchor_text
@@ -55,8 +55,9 @@ NARR_ZH = LangDict({"tts": "TTS 合成", "human": "真人", "none": "无", "mixe
 _MIX_MARK = "<!--mix-->"
 _STEMS_MARK = "<!--stems-->"
 _FOLD_ROWS = 12  # tables longer than this are folded into <details>
-# Project links updated for senlin-video.
-PROJECT_URL = "https://github.com/xiaokaikiss-cmd/senlin-video"
+# Report branding and links for senlin-video.
+BRAND = PROJECT_NAME.upper()
+PROJECT_URL = f"https://github.com/xiaokaikiss-cmd/{PROJECT_NAME}"
 PROJECT_PATH = PROJECT_URL.removeprefix("https://")
 
 
@@ -1137,7 +1138,7 @@ def markdown(b: dict, credit: bool = True, html_marks: bool = False) -> str:
     if not html_marks:
         L = _expand_md_marks(L, b)
     if credit:
-        L += ["", "---", "", T("由 [REA-VIDEO]({u}) 生成 · {u}", "Made with [REA-VIDEO]({u}) · {u}", u=PROJECT_URL)]
+        L += ["", "---", "", T("由 [{brand}]({u}) 生成 · {u}", "Made with [{brand}]({u}) · {u}", brand=BRAND, u=PROJECT_URL)]
     text = re.sub(r"\[[\w.-]*agent 看图\]", "[AI 看图]", "\n".join(L))  # who reviewed it is in breakdown.json
     return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
 
@@ -1380,7 +1381,7 @@ def _speaker_tracks(b: dict) -> list[tuple[str, str]]:
 
 _WATERMARK = ("url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='300'%3E"
               "%3Cg transform='rotate(-24 260 150)' fill='{c}' text-anchor='middle' font-family='Helvetica,Arial,sans-serif'%3E"
-              "%3Ctext x='260' y='146' font-size='25' font-weight='800' letter-spacing='5'%3EREA-VIDEO%3C/text%3E"
+              f"%3Ctext x='260' y='146' font-size='25' font-weight='800' letter-spacing='5'%3E{BRAND}%3C/text%3E"
               f"%3Ctext x='260' y='170' font-size='11' letter-spacing='.6'%3E{PROJECT_PATH}%3C/text%3E%3C/g%3E%3C/svg%3E\")")
 
 _CSS = """
@@ -1427,7 +1428,7 @@ summary{cursor:pointer;color:var(--accent);font-weight:600}
 .stems div{margin:6px 0} audio{vertical-align:middle;max-width:100%}
 .credit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:28px 0 8px;padding:16px 2px;border-top:1px solid var(--line);color:var(--muted);font-size:12px} .credit b{color:var(--fg);letter-spacing:.12em}
 @media screen and (max-width:920px){.layout{display:block;padding:12px}.toc{display:none}.brand{padding:0 16px}.brand span{display:none}.hero{padding:24px 20px}.say:first-child p{font-size:22px}.stats{grid-template-columns:repeat(2,1fr)}.card{padding:18px 16px}.part h1{font-size:21px}}
-@page{size:A4;margin:15mm 13mm 17mm;@bottom-left{content:"REA-VIDEO  ·  PATH";color:#85878f;font-size:8pt}@bottom-right{content:counter(page) " / " counter(pages);color:#85878f;font-size:8pt}}
+@page{size:A4;margin:15mm 13mm 17mm;@bottom-left{content:"BRAND  ·  PATH";color:#85878f;font-size:8pt}@bottom-right{content:counter(page) " / " counter(pages);color:#85878f;font-size:8pt}}
 @media print{:root{--bg:#fff;--fg:#191b20;--muted:#5d5f67;--card:#fff;--line:#dcd8ce;--soft:#f4f1ea;--accent:#d63d25;--ink:#14161b;--wm:WM_LIGHT;--wm-hero:WM_HERO}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact} html{scroll-behavior:auto} body{font-size:11.5px;line-height:1.62}
 .brand,.toc,audio,.stems{display:none}.layout{display:block;max-width:none;padding:0}
@@ -1435,7 +1436,7 @@ summary{cursor:pointer;color:var(--accent);font-weight:600}
 .part{break-after:avoid;margin-top:20px} .part h1{font-size:20px} h2{font-size:15px}h3{font-size:13px} h2,h3,h4{break-after:avoid}
 img.sb{max-height:160mm;width:auto;margin:8px auto} tr,img,pre{break-inside:avoid}.tw{overflow:visible} table{font-size:10px} th,td{padding:5px 7px}
 details{padding:0;border:0} summary{color:var(--fg)} a{color:inherit}}
-""".replace("WM_LIGHT", _WATERMARK.format(c="%2314161b12")).replace("WM_DARK", _WATERMARK.format(c="%23ffffff10")).replace("WM_HERO", _WATERMARK.format(c="%23ffffff14")).replace("PATH", PROJECT_PATH)
+""".replace("WM_LIGHT", _WATERMARK.format(c="%2314161b12")).replace("WM_DARK", _WATERMARK.format(c="%23ffffff10")).replace("WM_HERO", _WATERMARK.format(c="%23ffffff14")).replace("BRAND", BRAND).replace("PATH", PROJECT_PATH)
 
 
 # the report is a static page: nothing in it runs script, embeds plugins or frames, or submits a form
@@ -1447,10 +1448,10 @@ def html_report(b: dict) -> str:
     tagline = T("视频逆向拆解报告", "Video breakdown report")
     return (f"<!doctype html><html lang=\"{lang()}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"<meta http-equiv=\"Content-Security-Policy\" content=\"{_CSP}\">"
-            f"<meta name=\"generator\" content=\"REA-VIDEO\"><title>{T('拆解：', 'Breakdown: ')}{html.escape(b['source']['filename'])} · REA-VIDEO</title><style>{_CSS}</style></head><body>"
-            f"<div class='wm' aria-hidden='true'></div><div class='brand'><a class='logo' href='{PROJECT_URL}'><i></i>REA-VIDEO</a><span>{tagline}</span>"
+            f"<meta name=\"generator\" content=\"{BRAND}\"><title>{T('拆解：', 'Breakdown: ')}{html.escape(b['source']['filename'])} · {BRAND}</title><style>{_CSS}</style></head><body>"
+            f"<div class='wm' aria-hidden='true'></div><div class='brand'><a class='logo' href='{PROJECT_URL}'><i></i>{BRAND}</a><span>{tagline}</span>"
             f"<a class='path' href='{PROJECT_URL}'>{PROJECT_PATH}</a></div><div class='layout'>{_toc(body)}<main>\n{body}\n"
-            f"<footer class='credit'><span><b>REA-VIDEO</b> · {tagline}</span><a href='{PROJECT_URL}'>{PROJECT_PATH}</a></footer></main></div></body></html>")
+            f"<footer class='credit'><span><b>{BRAND}</b> · {tagline}</span><a href='{PROJECT_URL}'>{PROJECT_PATH}</a></footer></main></div></body></html>")
 
 
 def write_reports(b: dict, out: Path) -> None:

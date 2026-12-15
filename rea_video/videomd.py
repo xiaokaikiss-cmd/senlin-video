@@ -310,7 +310,7 @@ def _has_body(text: str) -> bool:
 
 def _card(b: dict, *, scenes: int = 0, transcript: str | None = None) -> dict:
     s, src = b["summary"], b["source"]
-    from . import __version__
+    from . import PROJECT_NAME, __version__
 
     readers = ["tools"] + (["model"] if b["analysis"]["vlm"].get("used") else []) + (["agent"] if (b["analysis"].get("review") or {}).get("shots") else [])
     if any(r["base"]["decided_by"] == "user" for r in b["shots"]):
@@ -326,7 +326,7 @@ def _card(b: dict, *, scenes: int = 0, transcript: str | None = None) -> dict:
         **({"tracks": {"transcript": transcript}} if transcript else {}), "lang": b.get("lang", "zh"),
         "made_mix": {m["label"]: m["ratio"] for m in s["production_mix"]}, "confidence": s["confidence"],
         "readers": readers, "open_questions": len(entities.open_questions(b)),
-        "generator": {"name": "rea-video", "version": __version__},
+        "generator": {"name": PROJECT_NAME, "version": __version__},
     }
 
 

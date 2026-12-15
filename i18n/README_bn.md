@@ -1,4 +1,4 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
 
 <div align="center">
 
@@ -15,8 +15,6 @@
 
 [GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | বাংলা | [Türkçe](README_tr.md)
 
-**⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
-
 [![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
@@ -24,19 +22,19 @@
 
 [![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video)
 
-⭐ *কাজে লাগলে রিপোতে একটা Star দিন, তাতে আরও মানুষ rea-video খুঁজে পাবে!*
+⭐ *কাজে লাগলে রিপোতে একটা Star দিন, তাতে আরও মানুষ senlin-video খুঁজে পাবে!*
 
 <img src="../docs/cases/demo.gif" width="440" alt="বাঁয়ে: ফোনে শুট করা আসল TikTok ভিডিও; ডানে: অন্য প্রোডাক্ট দিয়ে কারও বানানো AI রিমেক">
 
-বাঁয়ে ফোনে শুট করা একটি TikTok বিজ্ঞাপন, ডানে অন্য প্রোডাক্ট দিয়ে বানানো তার AI রিমেক। rea-video-র রায়: বাঁয়েরটা পুরোটাই আসল ফুটেজ, একটি সেট আর দুটি ক্যামেরা পজিশন; ডানেরটা পুরোটাই AI, ৩ বারের জেনারেশনে ৮টি শট।
+বাঁয়ে ফোনে শুট করা একটি TikTok বিজ্ঞাপন, ডানে অন্য প্রোডাক্ট দিয়ে বানানো তার AI রিমেক। senlin-video-র রায়: বাঁয়েরটা পুরোটাই আসল ফুটেজ, একটি সেট আর দুটি ক্যামেরা পজিশন; ডানেরটা পুরোটাই AI, ৩ বারের জেনারেশনে ৮টি শট।
 
 </div>
 
 ## দ্রুত শুরু
 
-rea-video বানানো হয়েছে AI এজেন্টের জন্য। Claude Code, Codex বা কমান্ড চালাতে পারে এমন যেকোনো এজেন্টকে শুধু বলুন:
+senlin-video বানানো হয়েছে AI এজেন্টের জন্য। Claude Code, Codex বা কমান্ড চালাতে পারে এমন যেকোনো এজেন্টকে শুধু বলুন:
 
 ```text
 https://github.com/xiaokaikiss-cmd/senlin-video ইনস্টল করো, তারপর এই ভিডিওটা বিশ্লেষণ করো: /path/to/video.mp4
@@ -118,7 +116,7 @@ AI চরিত্রদের কথোপকথন + কোডে বানা
 
 ## রিমেক
 
-rea-video ভিডিও বিশ্লেষণ করার পর [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema)-র রিমেক রেসিপি একটি নতুন ভার্সন বানায়: মূল ভিডিওর ক্যামেরা, মুভমেন্ট, গতি আর ট্রানজিশন একই থাকে, বদলায় শুধু আপনার বেছে নেওয়া উপাদানগুলো।
+senlin-video ভিডিও বিশ্লেষণ করার পর [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema)-র রিমেক রেসিপি একটি নতুন ভার্সন বানায়: মূল ভিডিওর ক্যামেরা, মুভমেন্ট, গতি আর ট্রানজিশন একই থাকে, বদলায় শুধু আপনার বেছে নেওয়া উপাদানগুলো।
 এগুলো বানানো হয়েছে সেলফ-হোস্টেড MiniMax H3 দিয়ে: মুভমেন্টের রেফারেন্স হিসেবে মূল শট, আর চেহারার জন্য উপাদান বদলানো কীফ্রেম (gpt-image-2)।
 নিচের তিনটি রিমেক OiiOii তাদের WeChat আর্টিকেলে দেখিয়েছিল। প্রতিটির আমরা দুটি ভার্সন বানিয়েছি: একটিতে OiiOii-র মতোই বদল, আরেকটিতে চরিত্র, পরিবেশ আর প্রপসও বদলানো।
 প্রতিটি GIF-এ চারটি ভার্সন একসাথে চলে: মূল ভিডিও, OiiOii-র রিমেক, আমাদের রিমেক আর উপাদান-বদলানো ভার্সন।
@@ -146,23 +144,6 @@ rea-video ভিডিও বিশ্লেষণ করার পর [capsule-
 
 HD তুলনামূলক ভিডিওগুলোতে মূল অডিও রাখা হয়েছে। মূল ভিডিও আর OiiOii-র ভার্সনগুলো ওই আর্টিকেল থেকে নেওয়া, শুধু তুলনার জন্য দেখানো হয়েছে।
 
-রিমেকটা [ChatCut](https://chatcut.io/r/github-e4rd)-এও করতে পারেন। এটি একটি হোস্টেড AI ভিডিও এডিটর: কোনো মডেল সেটআপ করতে হয় না, আর জেনারেট হওয়া শটগুলো সরাসরি টাইমলাইনে চলে আসে, সেখানে এডিট চালিয়ে যেতে পারবেন। <sub>স্পনসর</sub>
-
-## স্পনসর
-
-rea-video বিনামূল্যে ও ওপেন সোর্স। স্পনসররা এর রক্ষণাবেক্ষণ চালিয়ে যেতে সাহায্য করেন।
-
-<table><tr>
-<td align="center" width="200"><a href="https://chatcut.io/r/github-e4rd"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/chatcut-logo-light.svg">
-  <img src="../docs/brand/chatcut-logo-dark.svg" height="32" alt="ChatCut">
-</picture></a></td>
-<td><b><a href="https://chatcut.io/r/github-e4rd">ChatCut</a></b> হলো Claude Code আর Codex-এর জন্য একটি AI ভিডিও এডিটর: শট জেনারেট করে, টাইমলাইনে কাটে আর তৈরি ভিডিও এক্সপোর্ট করে।<br>
-<a href="https://chatcut.io/r/github-e4rd">বিনামূল্যে ChatCut ব্যবহার করে দেখুন</a></td>
-</tr></table>
-
-<sub>স্পনসরড · <a href="https://reavideo.ai/en/contact/">স্পনসর হোন</a></sub>
-
 ## নির্ভুলতা
 
 ভিডিওটা কীভাবে বানানো, সেই রায়ের নির্ভুলতা (শটের দৈর্ঘ্য অনুযায়ী ভারযুক্ত):
@@ -181,7 +162,7 @@ rea-video বিনামূল্যে ও ওপেন সোর্স। স
 
 ## কীভাবে কাজ করে
 
-![rea-video পাইপলাইন](../docs/flow/rea-flow_bn.svg)
+![senlin-video পাইপলাইন](../docs/flow/rea-flow_bn.svg)
 
 1. ভাগ করা: ভিডিওকে শটে কাটা, আর অডিওকে কণ্ঠ, মিউজিক আর ইফেক্টে আলাদা করা।
 2. প্রমাণ জোগাড়: মাপা (ফ্রেমের ছন্দ, সেন্সর নয়েজ, পুরো ছবিটা একটি সমতল প্লেনের মতো একসাথে নড়ে কি না, মেটাডেটায় AIGC ট্যাগ), দেখা (হাত, লেখা, পদার্থবিদ্যা) আর শোনা (BPM, স্কেল, গান নাকি কথা)।
@@ -201,7 +182,7 @@ rea-video বিনামূল্যে ও ওপেন সোর্স। স
 
 মূল ভিডিওটা কীভাবে বানানো হয়েছিল, সে প্রশ্ন এটি করে না। আসল ফুটেজের ভিডিওও একই পাইপলাইনে যায়; কয়টা ক্যামেরা ব্যবহার হয়েছে বা লাইটিং কেমন ছিল, তা বলবে না। কোন ধরনের AI ভিডিওর সাথে মেলাতে পারবে, তা নির্ভর করে তার সাপোর্ট করা মডেলের ওপর: Kling বা Veo নেই, অবতার বা 3D-র জন্য আলাদা পথ নেই, AI মিউজিকও নেই (নিজেরটা আনতে হবে)। স্ক্রিপ্ট মেনে চলা টকিং-হেড, পডকাস্ট আর ইন্টারভিউ ভিডিওতে এটি সবচেয়ে ভালো; মিউজিকনির্ভর এডিট, প্রোডাক্ট মোশন গ্রাফিক্স আর সিনেমাটিক শর্টে দুর্বল।
 
-rea-video ভিডিও রেন্ডার করে না। এটি শট ধরে ধরে বের করে কোনটা ক্যামেরায় শুট করা, কোনটা AI দিয়ে বানানো আর কোনটা কোডে তৈরি, তারপর প্রতিটির জন্য শুটিং প্ল্যান, প্রম্পট বা কোডের পদ্ধতি দেয়। দ্রুত কাছাকাছি একটা কিছু চাইলে Hypit বেশি দ্রুত। মূল ভিডিওটা কীভাবে বানানো হয়েছে বুঝে কম খরচে রিমেক করতে চাইলে rea-video ব্যবহার করুন। দুটো একসাথেও ভালোই চলে।
+senlin-video ভিডিও রেন্ডার করে না। এটি শট ধরে ধরে বের করে কোনটা ক্যামেরায় শুট করা, কোনটা AI দিয়ে বানানো আর কোনটা কোডে তৈরি, তারপর প্রতিটির জন্য শুটিং প্ল্যান, প্রম্পট বা কোডের পদ্ধতি দেয়। দ্রুত কাছাকাছি একটা কিছু চাইলে Hypit বেশি দ্রুত। মূল ভিডিওটা কীভাবে বানানো হয়েছে বুঝে কম খরচে রিমেক করতে চাইলে senlin-video ব্যবহার করুন। দুটো একসাথেও ভালোই চলে।
 
 </details>
 
@@ -222,23 +203,23 @@ rea-video ভিডিও রেন্ডার করে না। এটি �
 <details>
 <summary>একাধিক পর্বের শর্ট ড্রামা কি বিশ্লেষণ করা যায়?</summary>
 
-rea-video একবারে শুধু একটি ভিডিও নিয়ে কাজ করে। একাধিক পর্ব জুড়ে গল্প চলা শর্ট ড্রামার জন্য [rea-toon](https://github.com/JuneYaooo/rea-toon) দেখুন।
+senlin-video একবারে শুধু একটি ভিডিও নিয়ে কাজ করে।
 
 </details>
 
 <details>
-<summary>VIDEO.md কী, আর rea-video কেন এটা লেখে?</summary>
+<summary>VIDEO.md কী, আর senlin-video কেন এটা লেখে?</summary>
 
 প্রতিটি স্কিলের একটি `SKILL.md` থাকে; প্রতিটি ভিডিওর থাকে একটি `VIDEO.md`। এটি ভিডিও বিশ্লেষণের একটি ওপেন ফরম্যাট, বানানো হয়েছে যাতে মডেল কোনো প্রশ্নের জন্য যতটুকু দরকার শুধু ততটুকুই পড়ে। একটি পূর্ণ বিশ্লেষণ কয়েক লাখ টোকেন পর্যন্ত হতে পারে; VIDEO.md সেটাকে স্তরে স্তরে সাজায়: কয়েকশো টোকেনের একটি কার্ড, একটি ওভারভিউ আর ম্যাপ, প্রতি শটে এক লাইনের একটি টাইমলাইন, তারপর প্রতিটি শটের জন্য একটি করে ফাইল। প্রতিটি ফাইলে তার আকার লেখা থাকে, আর স্ক্রিনে যা দেখা যায় তা টুলের অনুমান থেকে আলাদা রাখা হয়।
 
-rea-video প্রতিটি আউটপুট ফোল্ডারে একটি করে লেখে (`out/ref/VIDEO.md`), আর এর এজেন্ট স্কিল কাঁচা ডেটার বদলে এটাই পড়ে। অন্য এজেন্ট আর টুল rea-video সম্পর্কে না জেনেও এটা পড়তে পারে: `pip install videomd`, তারপর `videomd check out/ref`। স্পেসিফিকেশন আর গাইড পাবেন [videomd.github.io/videomd](https://videomd.github.io/videomd/)-এ।
+senlin-video প্রতিটি আউটপুট ফোল্ডারে একটি করে লেখে (`out/ref/VIDEO.md`), আর এর এজেন্ট স্কিল কাঁচা ডেটার বদলে এটাই পড়ে। অন্য এজেন্ট আর টুল senlin-video সম্পর্কে না জেনেও এটা পড়তে পারে: `pip install videomd`, তারপর `videomd check out/ref`। স্পেসিফিকেশন আর গাইড পাবেন [videomd.github.io/videomd](https://videomd.github.io/videomd/)-এ।
 
 </details>
 
 <details>
 <summary>অন্যের ভিডিও কি সরাসরি আবার পোস্ট করতে পারি?</summary>
 
-না। rea-video একটি ভিডিওর গঠন, গতি আর কৌশল শেখার জন্য, তারপর যে ম্যাটেরিয়ালের অধিকার আপনার আছে তা দিয়ে আবার বানানোর জন্য। অন্যের ফুটেজ, মিউজিক, চরিত্র বা চেহারা আবার ব্যবহার করবেন না। প্রকাশ করার সময় প্ল্যাটফর্মের নিয়ম আর আপনার দেশের AI কনটেন্ট লেবেলিংয়ের নিয়ম মেনে চলুন।
+না। senlin-video একটি ভিডিওর গঠন, গতি আর কৌশল শেখার জন্য, তারপর যে ম্যাটেরিয়ালের অধিকার আপনার আছে তা দিয়ে আবার বানানোর জন্য। অন্যের ফুটেজ, মিউজিক, চরিত্র বা চেহারা আবার ব্যবহার করবেন না। প্রকাশ করার সময় প্ল্যাটফর্মের নিয়ম আর আপনার দেশের AI কনটেন্ট লেবেলিংয়ের নিয়ম মেনে চলুন।
 
 </details>
 
@@ -257,7 +238,7 @@ rea-video প্রতিটি আউটপুট ফোল্ডারে এ�
 
 ## কমিউনিটি
 
-প্রশ্ন, বিশ্লেষণ আর রিমেকের আইডিয়া: [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues)। আমাদের সাথে আড্ডা দিন [Discord](https://discord.gg/dZj8D3GqWT)-এ। চীনা ভাষাভাষীরা [linux.do](https://linux.do/)-তেও আমাদের পাবেন।
+প্রশ্ন, বিশ্লেষণ আর রিমেকের আইডিয়া: [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues)।
 
 কোনো ভিডিও বিশ্লেষণ করাতে চান? লিংকসহ একটি [রিকোয়েস্ট ইস্যু](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) খুলুন, আমরা ফলাফলটা একটি কেস হিসেবে প্রকাশ করব।
 

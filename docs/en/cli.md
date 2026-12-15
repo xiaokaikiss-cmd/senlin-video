@@ -6,6 +6,8 @@ You usually don't need to type these commands: give an agent the repo and a vide
 
 ## Install
 
+senlin-video keeps the `rea-video` command, skill name and plugin ID so existing scripts keep working.
+
 Requires Python ≥ 3.10 and ffmpeg (macOS: `brew install ffmpeg`; Ubuntu: `apt install ffmpeg`).
 
 ```bash
@@ -15,7 +17,7 @@ rea-video --help
 bash scripts/install_skill.sh    # optional: installs the CLI and links the skill into the agent directories you have (~/.claude, ~/.codex, ~/.agents, ~/.gemini; ~/.claude if none exist)
 ```
 
-If you install `[ocr]` by hand, the OCR dependency also installs `opencv-python`, which competes with rea-video's `opencv-python-headless` for the same `cv2` directory. Run this once afterwards (`install_skill.sh` does it for you):
+If you install `[ocr]` by hand, the OCR dependency also installs `opencv-python`, which competes with senlin-video's `opencv-python-headless` for the same `cv2` directory. Run this once afterwards (`install_skill.sh` does it for you):
 `pip uninstall -y opencv-python && pip install --force-reinstall --no-deps "opencv-python-headless>=4.8,<5"`
 
 Claude Code can also install the skill as a plugin. The CLI still needs `pip install`, and the skill checks for it first:
@@ -67,7 +69,7 @@ Audio separation uses the models below. They run on the local CPU and download o
 
 - Vocals and music: UVR MDX-Net Inst HQ 3 (about 67 MB).
 - Speakers (only with `rea-video[asr]` installed): pyannote segmentation 3.0 + 3D-Speaker CAM++ (about 35 MB together). When two or more people speak, each gets a track, `stems/voice_S1.wav` and so on, and spoken lines show who said them.
-- Sound effects: BandIt v2 multilingual (about 149 MB; Watcharasupat, Wu, Orife, [arXiv 2407.07275](https://arxiv.org/abs/2407.07275), weights under CC BY-SA 4.0). It splits audio into dialogue, music and effects, and rea-video keeps the effects track. Effects in the report are found on this track and preview clips are cut from it, so they contain no vocals or music. It runs at about 1.5x the audio duration. If the model can't be downloaded, effects are detected on the mix instead.
+- Sound effects: BandIt v2 multilingual (about 149 MB; Watcharasupat, Wu, Orife, [arXiv 2407.07275](https://arxiv.org/abs/2407.07275), weights under CC BY-SA 4.0). It splits audio into dialogue, music and effects, and senlin-video keeps the effects track. Effects in the report are found on this track and preview clips are cut from it, so they contain no vocals or music. It runs at about 1.5x the audio duration. If the model can't be downloaded, effects are detected on the mix instead.
 
 The separation and text recognition models pick their thread count from the machine: performance cores on Apple silicon, physical cores elsewhere, capped by the cores available to the process (including container limits) and by 8. Set `REA_VIDEO_THREADS` to override it. The effect of thread count on results is below 16-bit audio precision and can be ignored.
 

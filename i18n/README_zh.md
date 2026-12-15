@@ -1,4 +1,4 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
 
 <div align="center">
 
@@ -15,8 +15,6 @@
 
 [GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | 中文 | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | [Tiếng Việt](README_vi.md) | [বাংলা](README_bn.md) | [Türkçe](README_tr.md)
 
-**⚠️ 声明：rea-video 是一个开源项目，本人从未发行、也不会发行任何加密代币。任何使用本项目名称的代币均与本人无关，我也不会为其背书或领取相关收益。请勿相信，谨防受骗。**
-
 [![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
@@ -24,19 +22,19 @@
 
 [![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![微信交流群](https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1%E4%BA%A4%E6%B5%81%E7%BE%A4-07C160?style=for-the-badge&logo=wechat&logoColor=white)](#社区) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video)
 
 ⭐ *觉得有用就点个 Star 吧，能让更多人看到它！*
 
 <img src="../docs/cases/demo.gif" width="440" alt="左：TikTok 手机实拍原片；右：别人用 AI 换产品重做的版本">
 
-左边是 TikTok 上手机实拍的原片，右边是别人换了个产品、用 AI 重做的版本。rea-video 的判断：左边全是实拍，一个场景、两个机位；右边全是 AI，8 个镜头分 3 次生成。
+左边是 TikTok 上手机实拍的原片，右边是别人换了个产品、用 AI 重做的版本。senlin-video 的判断：左边全是实拍，一个场景、两个机位；右边全是 AI，8 个镜头分 3 次生成。
 
 </div>
 
 ## 快速开始
 
-rea-video 是给 AI agent 用的。打开 Claude Code、Codex、豆包电脑版（工作模式）这类能跑命令的 agent，直接说：
+senlin-video 是给 AI agent 用的。打开 Claude Code、Codex、豆包电脑版（工作模式）这类能跑命令的 agent，直接说：
 
 ```text
 安装 https://github.com/xiaokaikiss-cmd/senlin-video ，然后拆解这条视频：/path/to/video.mp4
@@ -125,7 +123,7 @@ AI 人物对话 + 代码界面 + 8 秒真实录屏。5 个对话镜头被界面�
 
 ## 复刻效果
 
-rea-video 拆完，交给 [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) 的复刻配方生成：运镜、动作、节奏、转场跟着原片走，只换你指定的元素。
+senlin-video 拆完，交给 [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) 的复刻配方生成：运镜、动作、节奏、转场跟着原片走，只换你指定的元素。
 目前的效果是用自己部署的 MiniMax H3 生成的：原镜头当动作参考，换好元素的关键帧（gpt-image-2）定长相和场景。
 下面是公众号文章里 OiiOii 做过的三组复刻，每组我们做了两版：和 OiiOii 同样的换法，以及把主体、场景、道具一起换掉。
 每个动图里四格同步播放：原片、OiiOii 复刻、我们的复刻、换元素版。
@@ -153,30 +151,6 @@ rea-video 拆完，交给 [capsule-cinema](https://github.com/JuneYaooo/capsule-
 
 高清对比视频的声音用原片。原片和 OiiOii 版取自公众号文章，仅用于对比展示。
 
-也可以用 [ChatCut](https://chatcut.io/r/github-e4rd) 来复刻：不用自己配模型，生成的镜头直接进时间线，可以接着剪。<sub>赞助商</sub>
-
-也可以在[豆包电脑版](https://www.doubao.com/download/desktop?ug_apk_token=2NKHb)的工作模式里复刻：里面带 Seedance 视频生成和 Seedream 图片生成，不用另外配模型。<sub>赞助商</sub>
-
-## 赞助商
-
-rea-video 免费开源，赞助商的支持让它能持续维护。
-
-<table><tr>
-<td align="center" width="200"><a href="https://chatcut.io/r/github-e4rd"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/chatcut-logo-light.svg">
-  <img src="../docs/brand/chatcut-logo-dark.svg" height="32" alt="ChatCut">
-</picture></a></td>
-<td><b><a href="https://chatcut.io/r/github-e4rd">ChatCut</a></b> 是在 Claude Code 和 Codex 里用的 AI 视频剪辑工具，能生成镜头、上时间线、加字幕配乐并导出成片。<br>
-<a href="https://chatcut.io/r/github-e4rd">免费试用 ChatCut</a></td>
-</tr><tr>
-<td align="center" width="200"><a href="https://www.doubao.com/download/desktop?ug_apk_token=2NKHb"><img src="../docs/brand/doubao-logo.png" height="80" alt="豆包"></a></td>
-<td><b><a href="https://www.doubao.com/download/desktop?ug_apk_token=2NKHb">豆包</a></b> 是字节跳动的 AI 助手。电脑版的工作模式能装 skill、在你的电脑上跑任务，里面带 Seedance 视频生成和 Seedream 图片生成，拆完一条视频可以接着写脚本、出分镜、生成镜头，不用另外配模型。<br>
-新用户免费领 30 天会员，签到送 8,800 额度。<br>
-<a href="https://www.doubao.com/download/desktop?ug_apk_token=2NKHb">下载豆包电脑版</a></td>
-</tr></table>
-
-<sub>赞助内容 · <a href="https://reavideo.ai/zh/contact/">成为赞助商</a></sub>
-
 ## 准不准
 
 按镜头时长算的「制作方式」准确率：
@@ -197,7 +171,7 @@ rea-video 免费开源，赞助商的支持让它能持续维护。
 
 ## 怎么判断的
 
-![rea-video 流程](../docs/flow/rea-flow.svg)
+![senlin-video 流程](../docs/flow/rea-flow.svg)
 
 1. 切镜头：把视频按镜头切开，声音拆成人声、配乐、音效。
 2. 取证据：测画面（帧率规律、噪点、是不是整张图在推拉、文件里有没有 AIGC 标识）；看图（手指、文字、物理细节对不对）；听声音（BPM、调性、是唱还是说）。
@@ -217,7 +191,7 @@ rea-video 免费开源，赞助商的支持让它能持续维护。
 
 它不区分原片是怎么做的。原片是实拍的，它照样按自己的流程重做，不会告诉你原片几个机位、怎么打光。AI 视频能做到什么程度，取决于它接了哪些模型：没有可灵、Veo，也没有专门的数字人和 3D；不生成 AI 配乐，配乐要自己准备。它最顺手的是口播、播客、采访这类跟着台词走的视频，纯音乐卡点、产品动效、电影感短片要弱一些。
 
-rea-video 不直接出片。它先逐个镜头判断是拍的、AI 生成的还是代码做的，再分别给拍摄方案、提示词或代码思路。想马上做一条同款，用 Hypit 更快；想弄清原片怎么做、怎么少花钱做出来，用 rea-video。两个可以一起用。
+senlin-video 不直接出片。它先逐个镜头判断是拍的、AI 生成的还是代码做的，再分别给拍摄方案、提示词或代码思路。想马上做一条同款，用 Hypit 更快；想弄清原片怎么做、怎么少花钱做出来，用 senlin-video。两个可以一起用。
 
 </details>
 
@@ -239,23 +213,23 @@ rea-video 不直接出片。它先逐个镜头判断是拍的、AI 生成的还�
 <details>
 <summary>能拆多集剧情的短剧吗？</summary>
 
-rea-video 只针对单个视频。多集剧情的短剧类拆解，可以参考 [rea-toon](https://github.com/JuneYaooo/rea-toon)。
+senlin-video 只针对单个视频。
 
 </details>
 
 <details>
-<summary>VIDEO.md 是什么？rea-video 为什么要生成它？</summary>
+<summary>VIDEO.md 是什么？senlin-video 为什么要生成它？</summary>
 
 每个技能有一个 `SKILL.md`，每条视频也有一个 `VIDEO.md`。它是一个开放的视频拆解格式，目的是让模型只读问题需要的那部分。一条视频的完整拆解动辄几十万 token；VIDEO.md 把它分成几层：几百 token 的卡片、概览和地图、一行一个镜头的时间线，再到一镜一个文件。每个文件都写明自己有多大，画面里看得到的和工具推断的分开写。
 
-rea-video 每次拆解都会在输出目录里写一个（`out/ref/VIDEO.md`），它的 agent skill 读的就是这个，而不是原始数据。别的 agent 和工具不用了解 rea-video 也能读：`pip install videomd`，然后 `videomd check out/ref`。规范和指南见 [videomd.github.io/videomd/zh](https://videomd.github.io/videomd/zh/)。
+senlin-video 每次拆解都会在输出目录里写一个（`out/ref/VIDEO.md`），它的 agent skill 读的就是这个，而不是原始数据。别的 agent 和工具不用了解 senlin-video 也能读：`pip install videomd`，然后 `videomd check out/ref`。规范和指南见 [videomd.github.io/videomd/zh](https://videomd.github.io/videomd/zh/)。
 
 </details>
 
 <details>
 <summary>可以拿别人的视频直接搬运吗？</summary>
 
-不可以。rea-video 用来学习视频的结构、节奏和做法，再用你有权使用的素材重新制作。请勿直接搬运他人的画面、音乐、角色或肖像。投放时请遵守平台规则和当地的 AI 生成内容标识要求。
+不可以。senlin-video 用来学习视频的结构、节奏和做法，再用你有权使用的素材重新制作。请勿直接搬运他人的画面、音乐、角色或肖像。投放时请遵守平台规则和当地的 AI 生成内容标识要求。
 
 </details>
 
@@ -270,15 +244,9 @@ rea-video 每次拆解都会在输出目录里写一个（`out/ref/VIDEO.md`）�
 
 ## 社区
 
-欢迎来 [linux.do](https://linux.do/) 交流使用体验、拆解案例和复刻思路。也可以加入 [Discord](https://discord.gg/dZj8D3GqWT) 聊天。
+欢迎在 [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues) 提问，交流拆解案例和复刻思路。
 
 有想拆的视频，开一个[「求拆解」issue](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml)，贴上链接就行，拆完会发成案例。
-
-也欢迎加微信交流群：拆视频时遇到的问题、判断制作方式的方法、复刻经验和案例，都可以在群里交流、分享：
-
-<div align="center">
-<img src="../docs/wechat-group-qr.jpg" width="260" alt="rea-video 微信交流群二维码">
-</div>
 
 ## 致谢
 

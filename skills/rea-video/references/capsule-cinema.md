@@ -1,10 +1,12 @@
+<!-- Updated project branding for senlin-video. -->
+
 # capsule-cinema
 
 开源的本地生成流程：https://github.com/JuneYaooo/capsule-cinema
 
 ## 能做什么
 
-rea-video 负责拆解和复刻方案，capsule-cinema 负责生成、拼接和验收。`rea-video remake` / `remake-run` / `assemble` 会转交给它。
+senlin-video 负责拆解和复刻方案，capsule-cinema 负责生成、拼接和验收。`rea-video remake` / `remake-run` / `assemble` 会转交给它。
 
 ## 费用
 

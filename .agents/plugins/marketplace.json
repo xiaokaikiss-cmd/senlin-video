@@ -1,6 +1,6 @@
 {
   "name": "senlin-video",
-  "interface": { "displayName": "senlin-video（rea-video 二开版）" },
+  "interface": { "displayName": "senlin-video" },
   "plugins": [
     {
       "name": "rea-video",

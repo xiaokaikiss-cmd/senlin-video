@@ -1,4 +1,4 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
 
 <div align="center">
 
@@ -15,8 +15,6 @@ Jede Analyse wird im Format **[VIDEO.md](https://videomd.github.io/videomd/)** g
 
 [GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | Deutsch | [Tiếng Việt](README_vi.md) | [বাংলা](README_bn.md) | [Türkçe](README_tr.md)
 
-**⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
-
 [![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
@@ -24,19 +22,19 @@ Jede Analyse wird im Format **[VIDEO.md](https://videomd.github.io/videomd/)** g
 
 [![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video)
 
-⭐ *Mit einem Stern hilfst du, dass mehr Leute rea-video finden.*
+⭐ *Mit einem Stern hilfst du, dass mehr Leute senlin-video finden.*
 
 <img src="../docs/cases/demo.gif" width="440" alt="Links: TikTok-Original, mit dem Handy gedreht; rechts: KI-Remake von jemand anderem mit einem anderen Produkt">
 
-Links: eine TikTok-Werbung, mit dem Handy gedreht. Rechts: ein KI-Remake mit einem anderen Produkt. Laut rea-video ist links alles echt gedreht – ein Set, zwei Kamerapositionen –, rechts alles KI: 8 Shots aus 3 Generierungen.
+Links: eine TikTok-Werbung, mit dem Handy gedreht. Rechts: ein KI-Remake mit einem anderen Produkt. Laut senlin-video ist links alles echt gedreht – ein Set, zwei Kamerapositionen –, rechts alles KI: 8 Shots aus 3 Generierungen.
 
 </div>
 
 ## Schnellstart
 
-rea-video ist für KI-Agenten gemacht. Schreib in Claude Code, Codex oder einem anderen Agenten, der Befehle ausführen kann:
+senlin-video ist für KI-Agenten gemacht. Schreib in Claude Code, Codex oder einem anderen Agenten, der Befehle ausführen kann:
 
 ```text
 Installiere https://github.com/xiaokaikiss-cmd/senlin-video und nimm dann dieses Video auseinander: /path/to/video.mp4
@@ -65,7 +63,7 @@ Optional kannst du ein Modell anbinden, das Video versteht – Gemini oder Douba
 | Bildschirmaufnahme | Software-Tutorials, Web-Demos | Welche Teile echtes Material sind, das du selbst aufnehmen musst |
 | Gemischt / Schnitte | KI-Figuren + Code-UI + echte Bildschirmaufnahme; echtes Filmmaterial mit KI-Bearbeitung | Jeder Shot wird einzeln bewertet und danach auf der Original-Timeline wieder zusammengesetzt |
 
-Unabhängig davon, wie das Bild entstanden ist, schaut sich rea-video bei jedem Video außerdem an:
+Unabhängig davon, wie das Bild entstanden ist, schaut sich senlin-video bei jedem Video außerdem an:
 
 - Untertitel und Texteinblendungen: Start und Ende jeder Zeile (Export als SRT / ASS), dazu Farbe, Kontur und wie der Text reinkommt
 - Sticker, Emoji, Bild-in-Bild: wo sie sitzen und wie lange sie bleiben
@@ -118,7 +116,7 @@ Komplett echt gedreht: Handy-Rig von oben, ein Teppich, eine Kameraposition, kei
 
 ## Remakes
 
-Hat rea-video ein Video zerlegt, baut das Remake-Rezept in [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) daraus eine neue Version: Kamera, Bewegung, Tempo und Übergänge bleiben wie im Original, getauscht wird nur, was du auswählst.
+Hat senlin-video ein Video zerlegt, baut das Remake-Rezept in [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) daraus eine neue Version: Kamera, Bewegung, Tempo und Übergänge bleiben wie im Original, getauscht wird nur, was du auswählst.
 Erzeugt wurden die Ergebnisse mit einem selbst gehosteten MiniMax H3: Der Original-Shot liefert die Bewegungsreferenz, Keyframes mit den getauschten Elementen (gpt-image-2) bestimmen den Look.
 Unten drei Remakes, die OiiOii in seinen WeChat-Artikeln gezeigt hat. Zu jedem haben wir zwei Versionen gebaut: eine mit demselben Tausch wie bei OiiOii und eine, in der zusätzlich Hauptfigur, Umgebung und Requisiten getauscht sind.
 Jedes GIF zeigt vier Versionen synchron: Original, OiiOii-Remake, unser Remake und die Version mit getauschten Elementen.
@@ -146,26 +144,9 @@ Gleicher Tausch: ein eigenes, neues Produkt; englischer Sticker → chinesische 
 
 Die HD-Vergleichsvideos laufen mit dem Originalton. Originale und OiiOii-Versionen stammen aus den Artikeln und sind nur zum Vergleich dabei.
 
-Das Remake geht auch mit [ChatCut](https://chatcut.io/r/github-e4rd), einem gehosteten KI-Videoeditor: Kein Modell muss eingerichtet werden, und die generierten Shots landen auf einer Timeline, die du weiter bearbeiten kannst. <sub>Sponsor</sub>
-
-## Sponsoren
-
-rea-video ist kostenlos und Open Source. Sponsoren helfen, es weiter zu pflegen.
-
-<table><tr>
-<td align="center" width="200"><a href="https://chatcut.io/r/github-e4rd"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/chatcut-logo-light.svg">
-  <img src="../docs/brand/chatcut-logo-dark.svg" height="32" alt="ChatCut">
-</picture></a></td>
-<td><b><a href="https://chatcut.io/r/github-e4rd">ChatCut</a></b> ist ein KI-Videoeditor für Claude Code und Codex: Er generiert die Shots, schneidet sie auf einer Timeline und exportiert das fertige Video.<br>
-<a href="https://chatcut.io/r/github-e4rd">ChatCut kostenlos testen</a></td>
-</tr></table>
-
-<sub>Gesponsert · <a href="https://reavideo.ai/en/contact/">Sponsor werden</a></sub>
-
 ## Genauigkeit
 
-Wie zuverlässig rea-video erkennt, wie ein Shot entstanden ist (gewichtet nach Shot-Länge):
+Wie zuverlässig senlin-video erkennt, wie ein Shot entstanden ist (gewichtet nach Shot-Länge):
 
 | | Tuning-Set (15) | Holdout (16) | Neu kodierte WeChat-Videos (10) |
 |---|---|---|---|
@@ -181,7 +162,7 @@ Echte Assets werden zu 97–99 % erkannt; bei neun von Hand annotierten Clips we
 
 ## Wie es funktioniert
 
-![rea-video-Pipeline](../docs/flow/rea-flow_de.svg)
+![senlin-video-Pipeline](../docs/flow/rea-flow_de.svg)
 
 1. Zerlegen: Video in Shots schneiden, Ton in Stimme, Musik und Effekte trennen.
 2. Belege sammeln: Frames vermessen (Frame-Takt, Sensorrauschen, ob sich das ganze Bild wie eine einzige Ebene verschiebt, AIGC-Tags in den Metadaten), Bilder anschauen (Hände, Text, Physik), hinhören (BPM, Tonart, Gesang oder Sprache).
@@ -201,7 +182,7 @@ Echte Assets werden zu 97–99 % erkannt; bei neun von Hand annotierten Clips we
 
 Wie das Original entstanden ist, spielt dabei keine Rolle. Eine Realfilm-Vorlage läuft durch dieselbe Pipeline; wie viele Kameras im Einsatz waren oder wie ausgeleuchtet wurde, erfährst du nicht. Welche KI-Videos es nachbauen kann, hängt von seinen Modellen ab: kein Kling, kein Veo, kein eigener Avatar- oder 3D-Weg und keine KI-Musik – die musst du selbst mitbringen. Stark ist es bei Talking-Head-, Podcast- und Interview-Videos nach Skript, schwächer bei musikgetriebenen Schnitten, Produkt-Motion-Graphics und filmischen Kurzfilmen.
 
-rea-video rendert kein Video. Es klärt Shot für Shot, ob etwas gedreht, mit KI generiert oder in Code gebaut wurde, und liefert dazu jeweils einen Drehplan, Prompts oder einen Code-Ansatz. Wer schnell etwas Ähnliches haben will, ist mit Hypit schneller. Wer verstehen will, wie das Original gemacht ist, und es günstig nachbauen möchte, nimmt rea-video. Die beiden vertragen sich gut.
+senlin-video rendert kein Video. Es klärt Shot für Shot, ob etwas gedreht, mit KI generiert oder in Code gebaut wurde, und liefert dazu jeweils einen Drehplan, Prompts oder einen Code-Ansatz. Wer schnell etwas Ähnliches haben will, ist mit Hypit schneller. Wer verstehen will, wie das Original gemacht ist, und es günstig nachbauen möchte, nimmt senlin-video. Die beiden vertragen sich gut.
 
 </details>
 
@@ -222,23 +203,23 @@ Teilweise. Mit installiertem [capsule-cinema](https://github.com/JuneYaooo/capsu
 <details>
 <summary>Kann es ein Kurzdrama mit mehreren Folgen zerlegen?</summary>
 
-rea-video arbeitet immer nur mit einem einzelnen Video. Für Kurzdramen mit durchgehender Handlung über mehrere Folgen siehe [rea-toon](https://github.com/JuneYaooo/rea-toon).
+senlin-video arbeitet immer nur mit einem einzelnen Video.
 
 </details>
 
 <details>
-<summary>Was ist VIDEO.md, und warum schreibt rea-video eine?</summary>
+<summary>Was ist VIDEO.md, und warum schreibt senlin-video eine?</summary>
 
 Jeder Skill hat seine `SKILL.md`, jedes Video seine `VIDEO.md`. Es ist ein offenes Format für Videoanalysen, gemacht, damit ein Modell nur liest, was eine Frage braucht. Eine vollständige Analyse umfasst Hunderttausende Tokens; VIDEO.md ordnet sie in Ebenen: eine Karte mit einigen hundert Tokens, eine Übersicht mit Karte aller Dateien, eine Timeline mit einer Zeile pro Einstellung, dann eine Datei pro Einstellung. Jede Datei nennt ihre Größe, und was im Bild zu sehen ist, bleibt getrennt von dem, was die Werkzeuge ableiten.
 
-rea-video schreibt in jeden Ausgabeordner eine (`out/ref/VIDEO.md`), und sein Agent-Skill liest sie statt der Rohdaten. Andere Agenten und Werkzeuge können sie lesen, ohne rea-video zu kennen: `pip install videomd`, dann `videomd check out/ref`. Spezifikation und Leitfäden gibt es unter [videomd.github.io/videomd](https://videomd.github.io/videomd/).
+senlin-video schreibt in jeden Ausgabeordner eine (`out/ref/VIDEO.md`), und sein Agent-Skill liest sie statt der Rohdaten. Andere Agenten und Werkzeuge können sie lesen, ohne senlin-video zu kennen: `pip install videomd`, dann `videomd check out/ref`. Spezifikation und Leitfäden gibt es unter [videomd.github.io/videomd](https://videomd.github.io/videomd/).
 
 </details>
 
 <details>
 <summary>Kann ich einfach fremde Videos neu hochladen?</summary>
 
-Nein. rea-video ist dafür gedacht, Aufbau, Tempo und Technik eines Videos zu verstehen und es dann mit Material nachzubauen, an dem du die Rechte hast. Fremdes Filmmaterial, fremde Musik, Figuren oder das Abbild anderer Personen sind tabu. Beim Veröffentlichen gelten die Regeln der Plattform und die Kennzeichnungspflichten für KI-Inhalte in deinem Land.
+Nein. senlin-video ist dafür gedacht, Aufbau, Tempo und Technik eines Videos zu verstehen und es dann mit Material nachzubauen, an dem du die Rechte hast. Fremdes Filmmaterial, fremde Musik, Figuren oder das Abbild anderer Personen sind tabu. Beim Veröffentlichen gelten die Regeln der Plattform und die Kennzeichnungspflichten für KI-Inhalte in deinem Land.
 
 </details>
 
@@ -256,7 +237,7 @@ Die Doku gibt es vorerst nur auf Chinesisch.
 
 ## Community
 
-Fragen, Analysen und Remake-Ideen gehören in die [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues). Zum Quatschen gibt es unseren [Discord](https://discord.gg/dZj8D3GqWT). Wer Chinesisch spricht, findet uns auch auf [linux.do](https://linux.do/).
+Fragen, Analysen und Remake-Ideen gehören in die [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues).
 
 Du willst ein bestimmtes Video analysiert haben? Mach ein [Request-Issue](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) mit dem Link auf, dann veröffentlichen wir das Ergebnis als Fallbeispiel.
 

@@ -1,4 +1,4 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
 
 <div align="center">
 
@@ -15,8 +15,6 @@ Mỗi bản phân tích được ghi theo định dạng **[VIDEO.md](https://vi
 
 [GitHub](https://github.com/xiaokaikiss-cmd/senlin-video) | [中文](README_zh.md) | [English](../README.md) | [Русский](README_ru.md) | [日本語](README_ja.md) | [한국어](README_ko.md) | [Español](README_es.md) | [Português](README_pt.md) | [Français](README_fr.md) | [Deutsch](README_de.md) | Tiếng Việt | [বাংলা](README_bn.md) | [Türkçe](README_tr.md)
 
-**⚠️ Notice: rea-video is an open-source project. I have not launched and will not launch any cryptocurrency token. Any token using this project’s name is not affiliated with me, and I do not endorse it or accept fees from it. Please be cautious of scams.**
-
 [![Stars](https://img.shields.io/github/stars/xiaokaikiss-cmd/senlin-video?style=flat)](https://github.com/xiaokaikiss-cmd/senlin-video/stargazers)
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)
 ![Agent](https://img.shields.io/badge/runs%20in-Claude%20Code%20%7C%20Codex-8A2BE2)
@@ -24,19 +22,19 @@ Mỗi bản phân tích được ghi theo định dạng **[VIDEO.md](https://vi
 
 [![Download ZIP](https://img.shields.io/badge/Download-ZIP-181717?logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video/archive/refs/heads/main.zip)
 
-[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video) [![Join our Discord](https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dZj8D3GqWT) [![Follow on X](https://img.shields.io/badge/Follow%20%40yao__june12106-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/yao_june12106)
+[![GitHub](https://img.shields.io/badge/GitHub-senlin--video-6644D8?style=for-the-badge&logo=github)](https://github.com/xiaokaikiss-cmd/senlin-video)
 
-⭐ *Thấy hữu ích thì tặng repo một Star để nhiều người biết đến rea-video hơn nhé!*
+⭐ *Thấy hữu ích thì tặng repo một Star để nhiều người biết đến senlin-video hơn nhé!*
 
 <img src="../docs/cases/demo.gif" width="440" alt="Trái: video gốc trên TikTok quay bằng điện thoại; phải: bản làm lại bằng AI với sản phẩm khác">
 
-Bên trái là quảng cáo TikTok quay bằng điện thoại. Bên phải là bản remake bằng AI với một sản phẩm khác. Kết luận của rea-video: bên trái 100% quay thật với 1 bối cảnh và 2 góc máy; bên phải 100% là AI, gồm 8 shot trong 3 lần tạo.
+Bên trái là quảng cáo TikTok quay bằng điện thoại. Bên phải là bản remake bằng AI với một sản phẩm khác. Kết luận của senlin-video: bên trái 100% quay thật với 1 bối cảnh và 2 góc máy; bên phải 100% là AI, gồm 8 shot trong 3 lần tạo.
 
 </div>
 
 ## Bắt đầu nhanh
 
-rea-video được thiết kế cho AI agent. Trong Claude Code, Codex hoặc bất kỳ agent nào chạy được lệnh terminal, bạn chỉ cần nhắn:
+senlin-video được thiết kế cho AI agent. Trong Claude Code, Codex hoặc bất kỳ agent nào chạy được lệnh terminal, bạn chỉ cần nhắn:
 
 ```text
 Cài https://github.com/xiaokaikiss-cmd/senlin-video rồi phân tích video này giúp tôi: /path/to/video.mp4
@@ -118,7 +116,7 @@ Bắt đúng bài hát do AI tạo (làm bằng Suno). Vision model từng nhậ
 
 ## Kết quả remake
 
-Sau khi rea-video bóc tách xong, công thức remake trong [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) sẽ tạo ra phiên bản mới giữ nguyên góc máy, chuyển động, nhịp điệu và chuyển cảnh của bản gốc, chỉ thay những thành phần bạn chọn.
+Sau khi senlin-video bóc tách xong, công thức remake trong [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) sẽ tạo ra phiên bản mới giữ nguyên góc máy, chuyển động, nhịp điệu và chuyển cảnh của bản gốc, chỉ thay những thành phần bạn chọn.
 Các bản dưới đây được tạo bằng MiniMax H3 tự triển khai, lấy shot gốc làm tham chiếu chuyển động và dùng các keyframe đã thay đổi thành phần (gpt-image-2) để định hình phần nhìn.
 Dưới đây là 3 bài remake mà OiiOii từng giới thiệu trong các bài viết WeChat. Chúng tôi làm 2 phiên bản cho mỗi bài: một bản thay đúng thành phần như OiiOii, và một bản thay luôn cả chủ thể, bối cảnh lẫn đạo cụ.
 Mỗi ảnh GIF phát đồng bộ 4 phiên bản: bản gốc, bản remake của OiiOii, bản remake của chúng tôi và bản thay đổi thành phần.
@@ -146,23 +144,6 @@ Thay tương đương: một sản phẩm mới hoàn toàn, nhãn dán tiếng 
 
 Các video đối chiếu HD sử dụng âm thanh gốc. Bản gốc và các bản của OiiOii được trích từ bài viết để tiện đối chiếu.
 
-Bạn cũng có thể remake bằng [ChatCut](https://chatcut.io/r/github-e4rd), công cụ dựng video AI chạy sẵn trên đám mây: không cần tự cấu hình mô hình, các cảnh quay tạo ra được đưa thẳng lên timeline để bạn dựng tiếp. <sub>Nhà tài trợ</sub>
-
-## Nhà tài trợ
-
-rea-video miễn phí và mã nguồn mở. Nhà tài trợ giúp dự án được duy trì.
-
-<table><tr>
-<td align="center" width="200"><a href="https://chatcut.io/r/github-e4rd"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/chatcut-logo-light.svg">
-  <img src="../docs/brand/chatcut-logo-dark.svg" height="32" alt="ChatCut">
-</picture></a></td>
-<td><b><a href="https://chatcut.io/r/github-e4rd">ChatCut</a></b> là công cụ dựng video AI dùng trong Claude Code và Codex: tạo các cảnh quay, sắp lên timeline và xuất video hoàn chỉnh.<br>
-<a href="https://chatcut.io/r/github-e4rd">Dùng thử ChatCut miễn phí</a></td>
-</tr></table>
-
-<sub>Được tài trợ · <a href="https://reavideo.ai/en/contact/">Trở thành nhà tài trợ</a></sub>
-
 ## Độ chính xác
 
 Độ chính xác khi kết luận cách dựng video, tính trọng số theo thời lượng từng shot:
@@ -181,7 +162,7 @@ Nhận diện tư liệu thật đạt 97–99%; trên 9 clip gắn nhãn thủ 
 
 ## Cơ chế hoạt động
 
-![Quy trình rea-video](../docs/flow/rea-flow_vi.svg)
+![Quy trình senlin-video](../docs/flow/rea-flow_vi.svg)
 
 1. Tách lớp: cắt video thành từng shot và tách âm thanh thành 3 track gồm lời thoại, nhạc nền và hiệu ứng.
 2. Thu thập bằng chứng: đo đạc thông số (nhịp lặp khung hình, nhiễu cảm biến, xem toàn khung hình có chuyển động như một mặt phẳng hay không, thẻ AIGC trong metadata), nhìn ảnh (bàn tay, chữ viết, quy luật vật lý) và lắng nghe âm thanh (BPM, giọng điệu, hát hay nói).
@@ -201,7 +182,7 @@ Nhận diện tư liệu thật đạt 97–99%; trên 9 clip gắn nhãn thủ 
 
 Nó không quan tâm bản gốc được làm bằng cách nào. Một video quay thật cũng đi qua đúng một quy trình đó; nó sẽ không cho bạn biết cảnh gốc dùng mấy góc máy hay đánh đèn ra sao. Mức độ khớp với bản gốc của phần video AI phụ thuộc vào các model nó tích hợp: chưa có Kling hay Veo, không có luồng riêng cho avatar hay 3D, và không tạo nhạc AI (bạn phải tự chuẩn bị nhạc). Hypit làm tốt nhất với video nói trước ống kính, podcast và phỏng vấn bám sát kịch bản; còn với video cắt dựng theo nhạc, motion graphics sản phẩm hay phim ngắn mang chất điện ảnh thì yếu hơn.
 
-rea-video không trực tiếp xuất ra video. Nó phân tích từng shot xem cảnh nào được quay thật, tạo bằng AI hay dựng bằng code, rồi đưa ra phương án quay, bộ prompt hoặc hướng viết code cho từng phần. Nếu chỉ muốn nhái nhanh một bản na ná, Hypit sẽ nhanh hơn. Còn muốn hiểu rõ bản gốc được làm thế nào và remake với chi phí tối ưu, hãy dùng rea-video. Cả hai kết hợp với nhau rất ổn.
+senlin-video không trực tiếp xuất ra video. Nó phân tích từng shot xem cảnh nào được quay thật, tạo bằng AI hay dựng bằng code, rồi đưa ra phương án quay, bộ prompt hoặc hướng viết code cho từng phần. Nếu chỉ muốn nhái nhanh một bản na ná, Hypit sẽ nhanh hơn. Còn muốn hiểu rõ bản gốc được làm thế nào và remake với chi phí tối ưu, hãy dùng senlin-video. Cả hai kết hợp với nhau rất ổn.
 
 </details>
 
@@ -222,23 +203,23 @@ Một phần. Khi cài thêm [capsule-cinema](https://github.com/JuneYaooo/capsu
 <details>
 <summary>Có phân tích được phim ngắn nhiều tập không?</summary>
 
-rea-video chỉ xử lý từng video một. Với phim ngắn nhiều tập có cốt truyện nối tiếp, hãy xem [rea-toon](https://github.com/JuneYaooo/rea-toon).
+senlin-video chỉ xử lý từng video một.
 
 </details>
 
 <details>
-<summary>VIDEO.md là gì, và vì sao rea-video tạo ra nó?</summary>
+<summary>VIDEO.md là gì, và vì sao senlin-video tạo ra nó?</summary>
 
 Mỗi skill có một `SKILL.md`, mỗi video có một `VIDEO.md`. Đây là định dạng mở cho kết quả phân tích video, làm ra để mô hình chỉ đọc phần câu hỏi cần. Một bản phân tích đầy đủ lên tới hàng trăm nghìn token; VIDEO.md chia nó thành nhiều tầng: một thẻ vài trăm token, phần tổng quan kèm bản đồ tệp, dòng thời gian mỗi cảnh quay một dòng, rồi mỗi cảnh quay một tệp. Mỗi tệp ghi rõ kích thước của nó, và những gì thấy trên màn hình được tách khỏi những gì công cụ suy ra.
 
-rea-video ghi một gói vào mỗi thư mục kết quả (`out/ref/VIDEO.md`), và skill cho agent đọc gói này thay vì dữ liệu thô. Agent và công cụ khác có thể đọc mà không cần biết rea-video: `pip install videomd`, rồi `videomd check out/ref`. Đặc tả và hướng dẫn có tại [videomd.github.io/videomd](https://videomd.github.io/videomd/).
+senlin-video ghi một gói vào mỗi thư mục kết quả (`out/ref/VIDEO.md`), và skill cho agent đọc gói này thay vì dữ liệu thô. Agent và công cụ khác có thể đọc mà không cần biết senlin-video: `pip install videomd`, rồi `videomd check out/ref`. Đặc tả và hướng dẫn có tại [videomd.github.io/videomd](https://videomd.github.io/videomd/).
 
 </details>
 
 <details>
 <summary>Tôi có thể lấy video của người khác rồi đăng lại nguyên bản không?</summary>
 
-Không. rea-video sinh ra để bạn học hỏi cấu trúc, nhịp dựng và kỹ thuật của một video, sau đó tự làm lại bằng tư liệu mà bạn có bản quyền. Đừng tái sử dụng cảnh quay, âm nhạc, nhân vật hay hình ảnh cá nhân của người khác. Khi xuất bản, hãy tuân thủ quy định của nền tảng và yêu cầu gắn nhãn nội dung AI tại địa phương.
+Không. senlin-video sinh ra để bạn học hỏi cấu trúc, nhịp dựng và kỹ thuật của một video, sau đó tự làm lại bằng tư liệu mà bạn có bản quyền. Đừng tái sử dụng cảnh quay, âm nhạc, nhân vật hay hình ảnh cá nhân của người khác. Khi xuất bản, hãy tuân thủ quy định của nền tảng và yêu cầu gắn nhãn nội dung AI tại địa phương.
 
 </details>
 
@@ -256,7 +237,7 @@ Hiện tại bộ tài liệu chi tiết mới có bản tiếng Trung.
 
 ## Cộng đồng
 
-Đặt câu hỏi, trao đổi case phân tích và ý tưởng remake tại [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues). Bạn cũng có thể trò chuyện trên [Discord](https://discord.gg/dZj8D3GqWT). Cộng đồng tiếng Trung có thể ghé qua [linux.do](https://linux.do/).
+Đặt câu hỏi, trao đổi case phân tích và ý tưởng remake tại [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues).
 
 Muốn nhờ bóc tách một video nào đó? Hãy mở một [issue yêu cầu](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) kèm đường link, chúng tôi sẽ công bố kết quả thành một case mẫu.
 

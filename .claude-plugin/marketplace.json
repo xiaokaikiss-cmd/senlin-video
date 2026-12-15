@@ -1,12 +1,12 @@
 {
   "name": "senlin-video",
   "owner": { "name": "xiaokaikiss-cmd" },
-  "metadata": { "description": "拆解一条视频是怎么做出来的，给出复刻方案。此插件目录已适配 senlin-video。" },
+  "metadata": { "description": "senlin-video 逐镜头拆解视频，给出复刻方案。" },
   "plugins": [
     {
       "name": "rea-video",
       "source": "./",
-      "description": "逆向拆解视频：逐镜头判断制作方式，拆剪辑包装、声音和真实素材，给出复刻方案。"
+      "description": "senlin-video 逐镜头判断制作方式，分析剪辑、声音和真实素材，给出复刻方案。"
     }
   ]
 }

@@ -1,6 +1,8 @@
+<!-- Updated project branding for senlin-video. -->
+
 # 写代码重做
 
-代码渲染、MG 动效、插画动画这类镜头本来就是写代码做出来的，复刻也照这样做：让编程能力强的模型（如 Claude Opus 5.5 及以上、Gemini 4 系列）按拆解结果直接写动画代码，渲染成 MP4，得到一个可改的工程，比 rea-video 自带的 `code-remake` 草稿更接近原片。
+代码渲染、MG 动效、插画动画这类镜头本来就是写代码做出来的，复刻也照这样做：让编程能力强的模型（如 Claude Opus 5.5 及以上、Gemini 4 系列）按拆解结果直接写动画代码，渲染成 MP4，得到一个可改的工程，比 senlin-video 自带的 `code-remake` 草稿更接近原片。
 
 可以直接写 HTML / CSS / Canvas 动画，也可以参考现成的开源框架，用哪个由用户定：
 

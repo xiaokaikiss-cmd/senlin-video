@@ -1,3 +1,5 @@
+<!-- Updated project branding for senlin-video. -->
+
 # The VIDEO.md package
 
 Breaking down a video produces two things:
@@ -5,7 +7,7 @@ Breaking down a video produces two things:
 - **A report for people** (`report.html` / `report.pdf`): what the video is about, why it works, how it was made, and how to remake it.
 - **A package for models and programs** (`VIDEO.md` + `video/`): the same conclusions in a fixed format in one directory. Agents read it to answer questions, and downstream projects read it to create remake jobs.
 
-Every skill has a `SKILL.md`, and every video has a `VIDEO.md`. VIDEO.md is an open format. The spec, design notes, integration and generation guides, and validator live at [videomd/videomd](https://github.com/videomd/videomd), which is the source of truth. This page only covers what a rea-video package contains.
+Every skill has a `SKILL.md`, and every video has a `VIDEO.md`. VIDEO.md is an open format. The spec, design notes, integration and generation guides, and validator live at [videomd/videomd](https://github.com/videomd/videomd), which is the source of truth. This page only covers what a senlin-video package contains.
 
 ## Read it layer by layer
 
@@ -16,7 +18,7 @@ Every skill has a `SKILL.md`, and every video has a `VIDEO.md`. VIDEO.md is an o
 
 For a 3-minute talking-head video, reading through the overview takes about 2k tokens and adding the timeline about 4k. The full data in `breakdown.json` is about 190k tokens.
 
-## What rea-video puts in the package
+## What senlin-video puts in the package
 
 | File | Contents |
 |---|---|
