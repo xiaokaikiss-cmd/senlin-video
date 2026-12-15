@@ -4,7 +4,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/logo-light.svg">
-  <img src="../docs/brand/logo-dark.svg" width="400" alt="rea-video">
+  <img src="../docs/brand/logo-dark.svg" width="450" alt="senlin-video">
 </picture>
 
 어떤 영상이든 어떻게 만들었는지 리버스 엔지니어링합니다.

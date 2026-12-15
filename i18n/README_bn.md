@@ -4,7 +4,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/logo-light.svg">
-  <img src="../docs/brand/logo-dark.svg" width="400" alt="rea-video">
+  <img src="../docs/brand/logo-dark.svg" width="450" alt="senlin-video">
 </picture>
 
 যেকোনো ভিডিওকে রিভার্স-ইঞ্জিনিয়ার করুন।
