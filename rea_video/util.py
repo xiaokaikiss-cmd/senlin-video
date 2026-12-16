@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import time
+from contextlib import ExitStack, contextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
 
@@ -60,24 +61,29 @@ def read_json(path: Path) -> Any:
 
 
 # A package gets shared, so breakdown.json must not carry where the video sits on this machine (a home directory names
-# the user). The file keeps the video's name; the local path lives in $REA_VIDEO_HOME/sources.json and comes back on read.
+# the user). Keep paths in REA_VIDEO_HOME. Each automatic task owns its own file so concurrent jobs
+# cannot lose updates or point later review steps to another copy of a video.
 BREAKDOWN = "breakdown.json"
 
 
-def _sources_file() -> Path:
-    return Path(os.getenv("REA_VIDEO_HOME", str(Path.home() / ".rea-video"))).expanduser() / "sources.json"
+def _sources_file(root: Path | None = None) -> Path:
+    from .task_dirs import task_id
+
+    home = Path(os.getenv("REA_VIDEO_HOME", str(Path.home() / ".rea-video"))).expanduser()
+    key = task_id(root.resolve()) if root is not None else None
+    return home / "sources" / f"{key}.json" if key else home / "sources.json"
 
 
 def _source_key(src: dict) -> str:
     return str(src.get("sha256_head") or f"{src.get('filename')}:{src.get('duration')}")
 
 
-_SOURCES_SEEN: dict[str, str] = {}  # this process's own videos, found even when the index cannot be written or read
+_SOURCES_SEEN: dict[tuple[Path, str], str] = {}  # fallback if the local index cannot be written or read
 
 
-def _remember_source(src: dict, path: str) -> None:
-    _SOURCES_SEEN[_source_key(src)] = path
-    f = _sources_file()
+def _remember_source(src: dict, path: str, root: Path) -> None:
+    f = _sources_file(root)
+    _SOURCES_SEEN[f, _source_key(src)] = path
     try:
         known = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
         if known.get(_source_key(src)) == path:
@@ -110,7 +116,7 @@ def _portable_breakdown(data: Any, root: Path) -> Any:
     src = dict(data["source"])
     path = str(src.get("path") or "")
     if path and (Path(path).is_absolute() or not _is_rooted_path(path)) and Path(path).is_file():
-        _remember_source(src, str(Path(path).resolve()))
+        _remember_source(src, str(Path(path).resolve()), root)
     if path:
         src["path"] = src.get("filename") or _path_name(path)
     out = {**data, "source": src}
@@ -135,15 +141,20 @@ def _local_breakdown(data: Any, root: Path) -> Any:
     path = str(src.get("path") or "")
     if not path or Path(path).is_absolute():
         return data
-    candidates = [Path(_SOURCES_SEEN[_source_key(src)])] if _source_key(src) in _SOURCES_SEEN else []
-    try:
-        f = _sources_file()
-        remembered = json.loads(f.read_text(encoding="utf-8")).get(_source_key(src)) if f.is_file() else None
-        if remembered:
-            candidates.append(Path(remembered))
-    except (OSError, ValueError):
-        pass
     root = Path(root).resolve()
+    candidates = []
+    key = _source_key(src)
+    for f in dict.fromkeys((_sources_file(root), _sources_file())):
+        if (f, key) in _SOURCES_SEEN:
+            candidates.append(Path(_SOURCES_SEEN[f, key]))
+        try:
+            remembered = json.loads(f.read_text(encoding="utf-8")).get(key) if f.is_file() else None
+            if remembered:
+                candidates.append(Path(remembered))
+        except (OSError, ValueError):
+            pass
+        if candidates:
+            break
     candidates += [root / path, root.parent / path, root.parent / "videos" / path, root.parent.parent / path]
     found = next((c for c in candidates if c.is_file()), root / path)
     return {**data, "source": {**src, "path": str(found)}}
@@ -209,14 +220,69 @@ def _proxy_map() -> dict:
     return merged
 
 
+@contextmanager
+def _timed_slot(name, slots):
+    """Observe the client's existing semaphore without changing its lifetime or limit."""
+    from .diagnostics import span
+
+    with ExitStack() as stack:
+        with span(name, group="queue"):
+            stack.enter_context(slots)
+        yield
+
+
+@contextmanager
+def _timed_response(name, group, opener, request, timeout, **metrics):
+    """Time one existing urllib operation, without inspecting the request, headers or body.
+
+    urllib combines connection, sending and server processing before it returns headers.
+    If that fails, pre_response_s is time to failure, not a successful response time.
+    The read phase includes the destination write for streamed downloads.
+    """
+    import urllib.error
+
+    from .diagnostics import note, span
+
+    with span(name, group=group, **metrics) as stats:
+        started = time.perf_counter()
+        try:
+            with opener(request, timeout=timeout) as response:
+                arrived = time.perf_counter()
+                stats["headers_s"] = stats["pre_response_s"] = arrived - started
+                if isinstance(status := getattr(response, "status", None), int):
+                    stats["http_status"] = status
+                note("收到响应头", group="response", headers_s=stats["headers_s"])
+                reading = time.perf_counter()
+                try:
+                    yield response, stats
+                finally:
+                    stats["read_s"] = time.perf_counter() - reading
+        except urllib.error.HTTPError:
+            # urllib raises as soon as it has error headers. Existing callers read
+            # the error body separately and retain their original retry policy.
+            if "headers_s" not in stats:
+                stats["headers_s"] = stats["pre_response_s"] = time.perf_counter() - started
+            raise
+        finally:
+            if "pre_response_s" not in stats:
+                stats["pre_response_s"] = time.perf_counter() - started
+
+
 def fetch(url: str, dest: Path, timeout: float = 60.0) -> None:
     """Download url to dest. The timeout is per read, so a stalled connection raises instead of hanging the run."""
     import shutil
     import urllib.request
 
     opener = urllib.request.build_opener(urllib.request.ProxyHandler(_proxy_map()))
-    with opener.open(url, timeout=timeout) as resp, open(dest, "wb") as f:
-        shutil.copyfileobj(resp, f, 1 << 20)
+    with _timed_response("下载资源文件", "download", opener.open, url, timeout) as (resp, stats):
+        with open(dest, "wb") as f:
+            try:
+                shutil.copyfileobj(resp, f, 1 << 20)
+            finally:
+                try:
+                    stats["received_bytes"] = f.tell()
+                except (OSError, ValueError):
+                    pass  # non-seekable destinations can still accept a download
 
 
 def sha256_file(path: Path) -> str:

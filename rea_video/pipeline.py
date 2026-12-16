@@ -16,6 +16,7 @@ from .assets import detect_embedded, material_summary
 from .audio import analyze_audio, merge_audio_with_vlm, speaks_in
 from .sound_source import MUSIC_ZH, classify_sound_sources, per_clip_audio
 from .classify import FILM_HINT_ZH, LABEL_ZH, OVERLAY_KIND_ZH, RULES, UNMEASURED, decide, deterministic, drop_scene_text, fuse, group_of, image_source_guess, overlay_layers, top, verdict_text, video_context
+from .diagnostics import measured, note, span, submit, timed, trace_decompose
 from .features import collect_all_samples, collect_samples, crop_box, intersect_box, photo_letterbox, shot_features
 from .media import cut_clip, extract_frame, extract_frames, require_tools, video_info
 from .overlay import ocr_frames, persistent_template, shot_ocr_frames, shot_ocr_items, static_overlays, summarize_text
@@ -65,11 +66,13 @@ def vlm_units(records: list[dict], max_calls: int) -> list[list[dict]]:
     return [units[k] for k in keep]
 
 
-# modules that only run in finalize(): a change there needs no new decode. Everything else measures the video.
+# Changes to finalization or diagnostics need no new decode.
 _FINALIZE_ONLY = {"classify.py", "report.py", "plan.py", "production.py", "generation.py", "playbook.py",
                   "entities.py", "narrative.py", "review.py", "cli.py", "cli_en.py", "evaluate.py",
                   "remake.py", "drive.py", "code_remake.py", "clean_paths.py", "videomd.py", "pdf.py",
-                  "memory.py", "i18n.py", "visual.py", "readings.py", "__init__.py"}
+                  "memory.py", "i18n.py", "visual.py", "readings.py", "__init__.py",
+                  "diagnostics.py", "timing_report.py", "timing_html.py", "timing_resources.py",
+                  "timing_insights.py", "task_dirs.py"}
 _DECODE_FP: str | None = None
 
 
@@ -96,6 +99,7 @@ def whole_reader(client, cache_dir: Path | None = None):
 
             return AgyClient(cache_dir)
         except Exception as exc:  # noqa: BLE001  not installed: the shot reader reads the whole video
+            note("整片读取器不可用，改用逐镜读取器", group="fallback")
             LOG.warning("whole reader agy unavailable (%s); the shot reader reads the whole video", str(exc)[:120])
     return client
 
@@ -120,8 +124,9 @@ def ask_whole(client, video: Path, duration: float, shot_records: list[dict], ou
         note = WHOLE_FRAMES_NOTE.format(
             n=len(picked), total=len(shot_records),
             list="；".join(f"图 {k} = 镜头 {r['index']}（{r['start']:.2f}–{r['end']:.2f} 秒）" for k, r in enumerate(picked, start=1)))
-        raw = client.ask_json(prompt + note + prompt_lang_note(), [(out / r["assets"]["sheet"], "image/jpeg") for r in picked],
-                              max_tokens=budget)
+        with span("全片关键帧判读", group="model", shots=len(picked)):
+            raw = client.ask_json(prompt + note + prompt_lang_note(), [(out / r["assets"]["sheet"], "image/jpeg") for r in picked],
+                                  max_tokens=budget)
         if not isinstance(raw, dict):
             return raw
         # nothing was heard: keep the measured audio, not a guess from the pictures
@@ -133,8 +138,9 @@ def ask_whole(client, video: Path, duration: float, shot_records: list[dict], ou
     if client.media == "frames":
         return with_sheets(), "frames"
     try:
-        low = cut_clip(video, 0, duration, out / "clips" / "whole_480p.mp4", width=480, audio=True, crf=30)
-        raw = client.ask_json(prompt + prompt_lang_note(), [(low, "video/mp4")], max_tokens=budget)
+        low = measured("压缩整片视频", cut_clip, video, 0, duration, out / "clips" / "whole_480p.mp4", width=480, audio=True, crf=30)
+        with span("全片视频判读", group="model", shots=len(shot_records)):
+            raw = client.ask_json(prompt + prompt_lang_note(), [(low, "video/mp4")], max_tokens=budget)
         if isinstance(raw, dict) and not getattr(client, "hears_sound", True):
             # watched without its sound: keep the measured audio, not a guess from the pictures
             raw = {k: v for k, v in raw.items() if k not in WHOLE_SOUND_KEYS}
@@ -146,6 +152,7 @@ def ask_whole(client, video: Path, duration: float, shot_records: list[dict], ou
     except Exception as exc:  # noqa: BLE001
         if client.media != "both":
             raise
+        note("整片视频改用关键帧", group="fallback")
         LOG.warning("whole-video pass: the clip was not read (%s); asking again with the shots' frame sheets", str(exc)[:120])
         return with_sheets(), "frames_fallback"
 
@@ -250,37 +257,51 @@ def _sync_rhythm(timeline: dict, cuts: list[dict], shots) -> dict:
     return rh
 
 
+@trace_decompose
 def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, whole_vlm: bool = True,
               ocr: bool = True, workers: int = 6, engine: str | None = None, max_shots_vlm: int = 60,
               platform_meta: dict | None = None, stems: bool = True, memory: bool = True, packaging: bool = True, asr: bool = True,
               lang: str = "zh", speakers: bool = True, survey: bool = True, moments: bool = True) -> dict:
     lang = set_lang(lang)
-    require_tools()
+    note("分析配置", group="config", use_vlm=use_vlm, whole_vlm=whole_vlm, workers=workers,
+         max_shots_vlm=max_shots_vlm, ocr=ocr, packaging=packaging, stems=stems,
+         asr=asr, speakers=speakers, survey=survey, memory=memory, moments=moments)
+    measured("检查媒体工具", require_tools)
     t0 = time.time()
     video = Path(video).expanduser().resolve()
     out = Path(out_dir).expanduser().resolve()
     (out / "shots").mkdir(parents=True, exist_ok=True)
-    info = video_info(video)
-    prov = provenance(info)
+    info = measured("读取视频信息", video_info, video)
+    try:
+        size_bytes = video.stat().st_size
+    except OSError:
+        size_bytes = 0
+    note("视频信息", group="video", width=info.width, height=info.height, fps=round(info.fps, 3),
+         seconds=round(info.duration, 3), size_bytes=size_bytes, has_audio=info.has_audio)
+    prov = measured("检查视频来源", provenance, info)
     LOG.info("video %s %dx%d %.2ffps %.2fs", video.name, info.width, info.height, info.fps, info.duration)
 
-    track = build_track(str(video), info)
-    shots = detect_shots(track)
+    track = measured("构建帧轨迹", build_track, str(video), info)
+    with span("检测镜头") as stats:
+        shots = detect_shots(track)
+        stats["shots"] = len(shots)
     LOG.info("detected %d shots", len(shots))
     # the survey (overview first, closer looks where needed): an agent's answers from `rea-video survey`, or the VLM's
     from .survey import key_frames, load_timeline, run as run_survey, source_at, vlm_asker
 
-    timeline = load_timeline(out, video, info)
+    timeline = measured("读取已有时间线", load_timeline, out, video, info)
     vlm_client = None  # one client for the survey and the shot pass: a model found down stays skipped
     if (timeline is None or "keyframes" not in timeline) and use_vlm and survey:
         vlm_client = make_client(vlm_cache(out))
         if vlm_client is not None:
             progress(out, "survey")
             try:
-                got = run_survey(video, out, track, shots, info, asker=vlm_asker(vlm_client, prompt_lang_note()), workers=workers)
+                with span("全片预览", group="model"):
+                    got = run_survey(video, out, track, shots, info, asker=vlm_asker(vlm_client, prompt_lang_note()), workers=workers)
                 LOG.info("survey: %s", {k: got.get(k) for k in ("status", "rounds", "shots", "keyframes")})
                 timeline = load_timeline(out, video, info)
             except Exception as exc:  # noqa: BLE001  the cut detector's shots still stand
+                note("预览失败，沿用本地切镜", group="fallback")
                 LOG.warning("survey with the VLM failed: %s", str(exc)[:160])
     cuts: list[dict] = []
     cut_check: dict = {}
@@ -294,13 +315,15 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             from . import camera
 
             progress(out, "cut_check")
-            cuts, cut_check = camera.check_cuts(watcher, video, cuts, info.duration, out, workers=workers, track=track)
+            with span("复核切点", group="model"):
+                cuts, cut_check = camera.check_cuts(watcher, video, cuts, info.duration, out, workers=workers, track=track)
         shots = shots_from_cuts(track, shots, cuts)
         LOG.info("survey: %d shots after the overview and closer looks", len(shots))
+    note("切镜结果", group="result", shots=len(shots), timeline=timeline is not None)
     keyframes = (timeline or {}).get("keyframes") or {}
     progress(out, "local")
     marks = [s.t(b) for s in shots for b in s.beats]
-    audio = analyze_audio(str(video), [s.start for s in shots[1:]], marks) if info.has_audio else {"has_audio": False}
+    audio = measured("分析音轨", analyze_audio, str(video), [s.start for s in shots[1:]], marks) if info.has_audio else {"has_audio": False}
     stems_job = None
     if info.has_audio and stems:  # strip the soundtrack: original.wav / vocals.wav / music.wav
         from .audio import refine_with_stems
@@ -309,13 +332,15 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         def run_stems() -> dict:
             got = extract_stems(video, out)
             if got.get("ok"):
-                refine_with_stems(audio, got["vocals"])  # only rewrites the vocal-style fields, read after the shot loop
+                measured("按分离人声校正声音特征", refine_with_stems, audio, got["vocals"])  # only rewrites the vocal-style fields, read after the shot loop
+            else:
+                note("分离失败，使用混合音轨", group="fallback")
             return got
 
         # the separation model runs in native code and leaves the shot analysis free to run alongside it
         LOG.info("separating stems (vocals / music) in the background")
         stems_pool = ThreadPoolExecutor(max_workers=1)
-        stems_job = stems_pool.submit(run_stems)
+        stems_job = submit(stems_pool, "分离人声与音乐", run_stems)
         stems_pool.shutdown(wait=False)
 
     # ---------------- shared decodes, alongside the packaging pass ---------------
@@ -323,16 +348,17 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     # first / last frames come from whole-video decodes (a decode per shot starts from the key frame before it each
     # time) running while the text is read
     still_w = min(1080, info.display_size[0] or 1080)  # never upscale; rotated video: displayed width
-    kf_by_shot = {s.index: survey_keyframes(keyframes, s) or [{"frame": f, "t": round(s.t(f), 3), "role": "first" if f == s.start_frame else "change", "by": "tool"}
-                                                            for f in key_frames(track, s.start_frame, s.end_frame)] for s in shots}
+    with span("选取关键帧"):
+        kf_by_shot = {s.index: survey_keyframes(keyframes, s) or [{"frame": f, "t": round(s.t(f), 3), "role": "first" if f == s.start_frame else "change", "by": "tool"}
+                                                                for f in key_frames(track, s.start_frame, s.end_frame)] for s in shots}
     still_jobs = []
     for s in shots:
         sid = f"shot_{s.index:03d}"
         still_jobs.append((s.start + min(0.05, s.duration / 4), out / "shots" / f"{sid}_first.jpg"))
         still_jobs.append((max(s.start, s.end - min(0.08, s.duration / 4)), out / "shots" / f"{sid}_last.jpg"))
     decode_pool = ThreadPoolExecutor(max_workers=3)
-    samples_job = decode_pool.submit(collect_all_samples, str(video), info, shots)
-    sheets_job = decode_pool.submit(key_sheets, video, info, kf_by_shot)
+    samples_job = submit(decode_pool, "提取镜头样本", collect_all_samples, str(video), info, shots)
+    sheets_job = submit(decode_pool, "提取镜头关键帧", key_sheets, video, info, kf_by_shot)
     if track.n < STILLS_BATCH_EVERY * len(shots):  # dense cuts: one decode beats a seek per still
         times = track.times if track.times is not None else None
 
@@ -340,10 +366,11 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             if times is not None:
                 return min(track.n - 1, int(np.searchsorted(np.asarray(times), t - 1e-6)))
             return min(track.n - 1, int(np.ceil(t * track.fps - 1e-6)))
-        stills_job = decode_pool.submit(extract_frames, video, [(first_at(t), p) for t, p in still_jobs], still_w)
+        stills_job = submit(decode_pool, "批量提取首尾帧", extract_frames, video,
+                            [(first_at(t), p) for t, p in still_jobs], still_w)
     else:
         still_pool = ThreadPoolExecutor(max_workers=4)
-        stills_job = [still_pool.submit(extract_frame, video, t, p, still_w) for t, p in still_jobs]
+        stills_job = [submit(still_pool, "逐张提取首尾帧", extract_frame, video, t, p, still_w) for t, p in still_jobs]
 
     # ---------------- packaging layer: subtitles / 花字 / stickers on one timeline ---------------
     pack = None
@@ -351,28 +378,32 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         from .packaging import analyze as analyze_packaging, anchored_sfx, visual_events
 
         LOG.info("packaging layer: subtitle timeline, 花字, stickers%s", "" if ocr else " (no OCR: stickers only)")
-        pack = analyze_packaging(video, info, [s.start for s in shots[1:]], out, ocr=ocr,
-                                 speech=bool((audio.get("voice") or {}).get("present")) if audio.get("has_audio") else False)
+        with span("剪辑包装分析") as stats:
+            pack = analyze_packaging(video, info, [s.start for s in shots[1:]], out, ocr=ocr,
+                                     speech=bool((audio.get("voice") or {}).get("present")) if audio.get("has_audio") else False)
+            stats.update(cues=len(pack["text_cues"]), stickers=len(pack["stickers"]))
         if info.has_audio:
             ev = [e for e in visual_events(pack["text_cues"], pack["stickers"], []) if e["type"] != "subtitle_in"]
-            pack["sfx_anchored"] = anchored_sfx(video, ev, (audio.get("sfx") or {}).get("events", []))
+            pack["sfx_anchored"] = measured("对齐画面音效", anchored_sfx, video, ev, (audio.get("sfx") or {}).get("events", []))
         pack["version"] = PACKAGING_VERSION
     ocr_items = pack.pop("_ocr_items", None) if pack else None  # whole-video OCR hits, reused per shot below
     ocr_step = float((pack or {}).get("ocr", {}).get("step_s") or 0.0)
 
     shot_records: list[dict] = []
     template_frames: list[np.ndarray] = []
-    samples_by_shot = samples_job.result()
-    sheets = sheets_job.result()
+    with span("等待镜头样本", group="wait"):
+        samples_by_shot = samples_job.result()
+    with span("等待镜头关键帧", group="wait"):
+        sheets = sheets_job.result()
     for s in shots:
         smp = samples_by_shot[s.index]
         if smp.frames:
             template_frames.extend([smp.frames[0], smp.frames[-1]])
-    template = persistent_template(template_frames[:60]) if len(shots) >= 2 else {"frozen_ratio": 0.0, "boxes": []}
+    template = measured("检测常驻模板", persistent_template, template_frames[:60]) if len(shots) >= 2 else {"frozen_ratio": 0.0, "boxes": []}
 
     from .packaging import clean_region
 
-    for s in shots:
+    def analyze_shot(s) -> None:
         smp = samples_by_shot[s.index]
         crop = clean_region(pack["stickers"], s.start, s.end) if pack else None
         # a film / TV clip letterboxed into the frame: black bars read as flat, frozen, few-colour "rendered" pixels,
@@ -381,7 +412,8 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         if lbox:
             crop = intersect_box(lbox["box"], crop)
         # a sticker / GIF sitting on the shot would skew the picture statistics: measure the rest of the frame
-        feats = shot_features(collect_samples(str(video), info, s, crop=crop) if crop else smp, info.fps)
+        with span("提取画面特征", shot=s.index):
+            feats = shot_features(collect_samples(str(video), info, s, crop=crop) if crop else smp, info.fps)
         if lbox:
             feats.update(picture_box=[round(v, 4) for v in lbox["box"]], picture_aspect=round(lbox["aspect"], 3),
                          bar_share=round(lbox["bar_share"], 3))
@@ -391,19 +423,22 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         if ocr:
             hits = shot_ocr_items(ocr_items, ocr_step, s.start, s.end)
             if hits is None:  # no whole-video pass, or too sparse here: read a few of this shot's own frames
-                hits = ocr_frames(smp.frames, smp.frame_times, max_frames=shot_ocr_frames(s.duration))
+                with span("补充镜头文字识别", shot=s.index):
+                    hits = ocr_frames(smp.frames, smp.frame_times, max_frames=shot_ocr_frames(s.duration))
             text = summarize_text(hits)
         else:
             text = {"tracks": [], "text_coverage": 0.0, "items": []}
         embedded = detect_embedded(smp.frames, text.get("items"))
         # faces, framing and light are read on the picture itself (inside the letterbox), not on the bars
         pic = [crop_box(f, lbox["box"]) for f in smp.frames] if lbox else smp.frames
-        fd = shot_faces(pic)
+        with span("检测人脸", shot=s.index):
+            fd = shot_faces(pic)
         faces = fd["presence"]
         areas = [p["face"]["area"] for p in fd["frames"] if p.get("face") and p["face"]["area"] >= MIN_AREA]
         feats["face_presence"] = faces
         feats["face_area"] = float(np.median(areas)) if areas else 0.0
-        asp = aspects.measure_shot(pic, fd, feats, s.duration)
+        with span("分析拍摄方式", shot=s.index):
+            asp = aspects.measure_shot(pic, fd, feats, s.duration)
         probs, evidence, facts = deterministic(feats, ov, text, faces, audio, prov, fps=info.fps)
         layers = overlay_layers(ov, text, template)
         sid = f"shot_{s.index:03d}"
@@ -414,8 +449,9 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         motion = None
         if top(probs)[0] in ("code_render", "screen_capture") or facts.get("graphic_score", 0.0) >= 0.5:
             # rendered picture: element-level motion timeline, key-frame strip and hex palette for a code remake
-            motion = motion_events(video, info, s.start, s.duration, text.get("items"))
-            sframes, stimes = strip_frames(video, info, s.start, s.duration)
+            with span("分析动效与抽帧", shot=s.index):
+                motion = motion_events(video, info, s.start, s.duration, text.get("items"))
+                sframes, stimes = strip_frames(video, info, s.start, s.duration)
             if sframes:
                 shot_sheet(sframes, stimes, out / "shots" / f"{sid}_strip.jpg", n=len(sframes), cell_w=200)
                 motion["palette"] = palette(sframes[-1])
@@ -424,7 +460,8 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
 
                 # the drawn layer's own colours: a frame average is mostly ground when the drawing is thin or small
                 motion["drawn"] = drawn_colours(sframes)
-            sheet = element_crops(video, info, s.start, s.end, motion, out / "shots", sid, min(1080, info.display_size[0] or 1080))
+            with span("提取动效元素", shot=s.index):
+                sheet = element_crops(video, info, s.start, s.end, motion, out / "shots", sid, min(1080, info.display_size[0] or 1080))
             if sheet:
                 motion["elements_sheet"] = sheet
         look = source_at(timeline, s.start, s.end) if timeline else None
@@ -446,20 +483,26 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         dl, dp = top(probs)
         LOG.info("%s %s-%s det=%s(%.0f%%) %s", sid, fmt_time(s.start), fmt_time(s.end), dl, dp * 100, facts.get("temporal_family"))
 
-    if isinstance(stills_job, list):
-        for job in stills_job:
-            job.result()
-        still_pool.shutdown()
-    else:
-        stills_job.result()
-    decode_pool.shutdown()
+    for s in shots:
+        with span("单镜头分析", shot=s.index):
+            analyze_shot(s)
+
+    with span("等待首尾帧", group="wait"):
+        if isinstance(stills_job, list):
+            for job in stills_job:
+                job.result()
+            still_pool.shutdown()
+        else:
+            stills_job.result()
+        decode_pool.shutdown()
 
     # compute whole-video transcode context before selecting VLM units and formatting hints
-    vctx0 = video_context(shot_records, prov, info.fps)
-    for rec in shot_records:
-        probs0, ev0, facts0 = deterministic(rec["features"], rec.get("overlay"), rec.get("text"), rec.get("faces", 0.0),
-                                            audio, prov, fps=info.fps, ctx=vctx0)
-        rec["deterministic"] = {"probs": round_floats(probs0), "evidence": ev0, "facts": facts0}
+    with span("校正全片分类特征"):
+        vctx0 = video_context(shot_records, prov, info.fps)
+        for rec in shot_records:
+            probs0, ev0, facts0 = deterministic(rec["features"], rec.get("overlay"), rec.get("text"), rec.get("faces", 0.0),
+                                                audio, prov, fps=info.fps, ctx=vctx0)
+            rec["deterministic"] = {"probs": round_floats(probs0), "evidence": ev0, "facts": facts0}
 
     # ---------------- VLM pass ------------------------------------------------------
     # "used" means at least one VLM answer actually came back; "status" says why not otherwise.
@@ -468,6 +511,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     if use_vlm:
         vlm_client = vlm_client or make_client(vlm_cache(out))
         if vlm_client is None:
+            note("未配置模型，保留本地分析", group="fallback")
             LOG.warning("--vlm requested but no VLM config found (GEMINI_API_KEY / REA_VLM_*); continuing without it")
             vlm_info = {"used": False, "requested": True, "status": "not_configured", "error": "no_config"}
         else:
@@ -477,7 +521,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             def run_unit(unit: list[dict]) -> None:
                 """One VLM call per unit: a single shot, or the jump-cut pieces of one take seen as one clip."""
                 first, last = unit[0], unit[-1]
-                span = last["end"] - first["start"]
+                clip_seconds = last["end"] - first["start"]
                 media = []
                 if client.media in ("both", "frames"):
                     mid = unit[len(unit) // 2]
@@ -489,7 +533,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                 if len(unit) > 1:
                     prompt += TAKE_NOTE.format(n=len(unit), cuts=", ".join(f"{r['start'] - first['start']:.2f}" for r in unit[1:]))
                 # a reader that watches without sound is not told to judge the voice it cannot hear
-                spoken = getattr(client, "hears_sound", True) and speaks_in(audio, first["start"], first["start"] + min(span, 12.0))
+                spoken = getattr(client, "hears_sound", True) and speaks_in(audio, first["start"], first["start"] + min(clip_seconds, 12.0))
                 if client.media in ("both", "video"):
                     prompt += SOUND_NOTE if spoken else SILENT_NOTE
                 prompt += prompt_lang_note()
@@ -497,29 +541,37 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                     prompt = without_english_prompts(prompt)
                 fallback = None
                 try:
-                    if client.media in ("both", "video"):  # a clip that fails to encode costs this unit its video, not the run
-                        clip = cut_clip(video, first["start"], min(span, 12.0), out / "clips" / f"{first['id']}.mp4", width=480, audio=spoken)
-                        media.insert(0, (clip, "video/mp4"))
-                    raw = client.ask_json(prompt, media)
+                    with span("逐镜判读", group="model", shot=first["index"], shots=len(unit)):
+                        if client.media in ("both", "video"):  # a clip that fails to encode costs this unit its video, not the run
+                            clip = measured("剪取镜头视频", cut_clip, video, first["start"], min(clip_seconds, 12.0),
+                                            out / "clips" / f"{first['id']}.mp4", width=480, audio=spoken)
+                            media.insert(0, (clip, "video/mp4"))
+                        raw = client.ask_json(prompt, media)
                 except Exception as exc:  # keep going; deterministic result stands
                     raw = None
                     if spoken and client.media in ("both", "video"):  # an endpoint that refuses a clip with sound still gets the picture
                         try:
-                            clip = cut_clip(video, first["start"], min(span, 12.0), out / "clips" / f"{first['id']}_mute.mp4", width=480)
-                            raw = client.ask_json(prompt.replace(SOUND_NOTE, SILENT_NOTE.replace("这一段没检测到人声，", "")),
-                                                  [(clip, "video/mp4")] + [m for m in media if m[1] != "video/mp4"])
-                            fallback = "mute_clip"
+                            with span("逐镜静音重试", group="model", shot=first["index"]):
+                                clip = measured("剪取静音镜头", cut_clip, video, first["start"], min(clip_seconds, 12.0),
+                                                out / "clips" / f"{first['id']}_mute.mp4", width=480)
+                                raw = client.ask_json(prompt.replace(SOUND_NOTE, SILENT_NOTE.replace("这一段没检测到人声，", "")),
+                                                      [(clip, "video/mp4")] + [m for m in media if m[1] != "video/mp4"])
+                                fallback = "mute_clip"
                         except Exception as exc2:  # noqa: BLE001
                             exc = exc2
                     if raw is None and client.media == "both":
                         try:
-                            raw = client.ask_json(prompt, [m for m in media if m[1] != "video/mp4"])
-                            fallback = "frames_only"
+                            with span("逐镜图片重试", group="model", shot=first["index"]):
+                                raw = client.ask_json(prompt, [m for m in media if m[1] != "video/mp4"])
+                                fallback = "frames_only"
                         except Exception as exc2:  # pragma: no cover
                             exc = exc2
                     if raw is None:
+                        note("镜头判读失败，保留本地分析", group="fallback", shot=first["index"], shots=len(unit))
                         vlm_info["errors"].append(f"{first['id']}: {str(exc)[:160]}")
                         return
+                if fallback:
+                    note("镜头判读已降级", group="fallback", shot=first["index"], mode=fallback)
                 answers = take_results(raw, len(unit)) if len(unit) > 1 else [raw]
                 for i, (rec, ans) in enumerate(zip(unit, answers)):
                     rec["vlm"] = normalize_shot_result(ans)
@@ -554,14 +606,16 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                             return
                         except Exception as exc:
                             vlm_info["errors"].append(f"whole: {str(exc)[:160]}")
+                            note("整片判读失败", group="fallback")
                 reads.append(run_whole)
             reads += [lambda u=u: run_unit(u) for u in units]
             camera_summary = None
             if watcher is not None:
                 camera_tasks, camera_summary = camera.path_tasks(watcher, video, shot_records, out)
-                reads += camera_tasks
+                reads += [timed("运镜判读", group="model")(task) for task in camera_tasks]
             done, done_lock = [0], threading.Lock()
             progress(out, "look", 0, len(reads))
+            note("模型任务", group="progress", done=0, total=len(reads))
 
             def counted(task) -> None:
                 try:
@@ -570,13 +624,17 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                     with done_lock:
                         done[0] += 1
                         progress(out, "look", done[0], len(reads))
+                        note("模型任务", group="progress", done=done[0], total=len(reads))
 
             with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-                for fut in [pool.submit(contextvars.copy_context().run, counted, t) for t in reads]:
-                    fut.result()
+                futures = [pool.submit(contextvars.copy_context().run, counted, t) for t in reads]
+                with span("等待并行判读", group="wait", tasks=len(futures)):
+                    for fut in futures:
+                        fut.result()
             if "raw" in got_whole:
                 try:
-                    whole = normalize_whole(got_whole["raw"])
+                    with span("整理整片判读", group="model"):
+                        whole = normalize_whole(got_whole["raw"])
                 except Exception as exc:
                     vlm_info["errors"].append(f"whole: {str(exc)[:160]}")
             if camera_summary is not None:
@@ -591,7 +649,12 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             else:
                 LOG.warning("VLM: every call failed (%s); result is deterministic only", (vlm_info["errors"] or ["?"])[0])
 
-    stem_info: dict = stems_job.result() if stems_job else {}
+    note("模型判读结果", group="result", vlm_status=vlm_info["status"], asked_shots=vlm_info.get("asked_shots", 0),
+         ok_shots=vlm_info.get("ok_shots", 0), whole_ok=vlm_info.get("whole_ok", False))
+    stem_info: dict = {}
+    if stems_job:
+        with span("等待音轨分离", group="wait"):
+            stem_info = stems_job.result()
     heard: dict = {}
     who: dict = {}
     on_stem = bool(stem_info.get("ok"))
@@ -601,36 +664,42 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
 
         if spk.available():
             LOG.info("separating speakers (%s)", "vocal stem" if on_stem else "full mix")
-            who = dict(spk.diarize(voice_src), source="vocals_stem" if on_stem else "mix")
+            who = dict(measured("说话人分离", spk.diarize, voice_src), source="vocals_stem" if on_stem else "mix")
             if who.get("ok"):
                 spk.name_speakers(who, [ln for ln in (((whole or {}).get("narration") or {}).get("lines") or []) if isinstance(ln, dict)])
                 if on_stem and who.get("count", 0) >= 2:  # one track per speaker; with a single voice that is vocals.wav itself
-                    who["tracks"] = spk.write_tracks(stem_info["vocals"], who["turns"], out)
+                    who["tracks"] = measured("导出说话人音轨", spk.write_tracks, stem_info["vocals"], who["turns"], out)
         else:
             who = {"ok": False, "reason": "not_installed"}
+        if not who.get("ok"):
+            note("说话人分离未完成", group="fallback", unavailable=who.get("reason") == "not_installed")
     if asr and info.has_audio:
         from . import speech
 
         if speech.available():  # optional extra; on the vocal stem when there is one, music makes a recognizer invent words
             LOG.info("transcribing speech (%s)", "vocal stem" if on_stem else "full mix")
-            heard = dict(speech.transcribe(voice_src, turns=who.get("turns") if who.get("count", 0) >= 2 else None),
-                         source="vocals_stem" if on_stem else "mix")
+            with span("语音转写"):
+                heard = dict(speech.transcribe(voice_src, turns=who.get("turns") if who.get("count", 0) >= 2 else None),
+                             source="vocals_stem" if on_stem else "mix")
         else:
             heard = {"ok": False, "reason": "not_installed"}
+        if not heard.get("ok"):
+            note("语音转写未完成", group="fallback", unavailable=heard.get("reason") == "not_installed")
         if heard.get("ok") and speech.settle(heard, audio.setdefault("voice", {}), info.duration, on_stem=on_stem) and on_stem:
             from .audio import refine_with_stems
 
             # sung or spoken, measured only where the transcript says someone is heard
-            refine_with_stems(audio, stem_info["vocals"], repetition=False)
+            measured("按转写校正人声特征", refine_with_stems, audio, stem_info["vocals"], repetition=False)
     if heard.get("ok") and heard.get("lines"):  # how each line is said, for the script and the voice-over
         from . import prosody
         from .media import extract_audio
 
         try:  # pitch and level only on the vocal track: music under the voice gives a wrong pitch and level
-            x = extract_audio(voice_src, 16000) if on_stem else None
-            for ln, m in zip(heard["lines"], prosody.measure(x, 16000, heard["lines"], pitch=on_stem)):
-                if m:
-                    ln["prosody"] = m
+            with span("分析语调与音量"):
+                x = extract_audio(voice_src, 16000) if on_stem else None
+                for ln, m in zip(heard["lines"], prosody.measure(x, 16000, heard["lines"], pitch=on_stem)):
+                    if m:
+                        ln["prosody"] = m
         except Exception as exc:  # noqa: BLE001  an extra: the breakdown goes on without it
             LOG.warning("line delivery measure failed: %s", str(exc)[:160])
     survey_rhythm = (
@@ -640,7 +709,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     )
     breakdown = {
         "schema": SCHEMA, "tool": {"name": "rea-video", "version": __version__}, "lang": lang,
-        "source": {"path": str(video), "filename": video.name, "sha256_head": _sha256_head(video), "width": info.width,
+        "source": {"path": str(video), "filename": video.name, "sha256_head": measured("计算视频标识", _sha256_head, video), "width": info.width,
                    "height": info.height, "fps": round(info.fps, 3), "duration": round(info.duration, 3), "vcodec": info.vcodec,
                    "aspect_ratio": info.aspect_ratio, "has_audio": info.has_audio, "rotation": info.rotation},
         "provenance": {k: v for k, v in prov.items() if k != "tags"}, "summary": {},
@@ -654,22 +723,20 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         **({"rhythm": survey_rhythm, "survey": {"rounds": timeline.get("rounds"), "shots_estimate": timeline.get("shots_estimate"),
                                                 "cuts": cuts, "busy": timeline.get("busy", []),
                                                 **({"scenes": timeline["scene_names"]} if timeline.get("scene_names") else {})}} if timeline else {}),
-        "per_clip_audio": per_clip_audio(str(video), [s.start for s in shots[1:]], info.duration) if info.has_audio else {},
+        "per_clip_audio": measured("逐镜音频分析", per_clip_audio, str(video), [s.start for s in shots[1:]],
+                                   info.duration) if info.has_audio else {},
     }
+    note("视频标识", group="video", fingerprint=breakdown["source"]["sha256_head"][:12])
     if pack is not None:
         breakdown["packaging"] = round_floats(pack)
     if moments:
+        # A failed analysis must not switch to another provider based on an unrelated API key.
         mclient = vlm_client if vlm_info.get("used") else None
-        if mclient is None and use_vlm:  # asked for a VLM but only a Gemini key is set: Gemini's own API reads the moments
-            from . import gemini
-
-            if gemini.configured():
-                mclient = gemini.GeminiClient()
         _moments(breakdown, out, track, stem_info, mclient)
     if memory:
         from .memory import reapply
 
-        n = reapply(breakdown)
+        n = measured("应用历史纠正", reapply, breakdown)
         if n:
             LOG.info("re-applied %d earlier user correction(s) for this file", n)
     from .layers import scene_frames, shot_label
@@ -677,7 +744,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     if any(shot_label(r) == "code_render" for r in shot_records):
         LOG.info("rendered shots: scenes, full-size frames and the drawn layer (frames/)")
         try:  # an extra for the remake: a failure here must not lose the breakdown and report
-            sc = scene_frames(out, breakdown=breakdown)
+            sc = measured("提取场景与图层", scene_frames, out, breakdown=breakdown)
             breakdown["layer_scenes"] = {"file": "frames/scenes.json", "count": len(sc["scenes"])}
         except Exception as exc:  # noqa: BLE001
             LOG.warning("scene frames skipped (%s: %s); rerun with `rea-video frames %s`", type(exc).__name__, exc, out)
@@ -696,16 +763,19 @@ def _moments(b: dict, out: Path, track, stem_info: dict, client) -> None:
         fps = float(b["source"].get("fps") or (track.fps if track else 30.0))
         skips = [(int(round(s["transition"]["start"] * fps)), int(round(s["transition"]["end"] * fps)))
                  for s in (b.get("shots") or [])[1:] if s.get("transition")]
-        b["moments"] = {"genre": mo.genre(b), "status": "pending",
-                        "hints": mo.hints((b.get("speech") or {}).get("lines") or [], voc, track, b["source"]["duration"]),
-                        "measured": mo.measured(track, [s["start_frame"] for s in (b.get("shots") or [])[1:]], skip=skips)}
+        with span("检测特殊时刻"):
+            b["moments"] = {"genre": mo.genre(b), "status": "pending",
+                            "hints": mo.hints((b.get("speech") or {}).get("lines") or [], voc, track, b["source"]["duration"]),
+                            "measured": mo.measured(track, [s["start_frame"] for s in (b.get("shots") or [])[1:]], skip=skips)}
         if client is not None:
             from .vlm import prompt_lang_note
 
             LOG.info("special moments: the VLM looks for them (%s)", b["moments"]["genre"] or "any video")
-            got = mo.run(b, out, asker=mo.vlm_asker(client, prompt_lang_note()))
+            with span("判读特殊时刻", group="model"):
+                got = mo.run(b, out, asker=mo.vlm_asker(client, prompt_lang_note()))
             LOG.info("special moments: %s", got)
     except Exception as exc:  # noqa: BLE001  an extra: the breakdown goes on without it
+        note("跳过特殊时刻分析", group="fallback")
         LOG.warning("special moments skipped: %s", str(exc)[:160])
 
 
@@ -989,6 +1059,7 @@ def _agent_review_dispute(dt: str, vt: dict | None, rv: dict | None, reviewed: b
     return None
 
 
+@timed("复核与导出", group="report")
 def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     """(Re)classify every shot from stored features + VLM answers, plan replication,
     summarise and write breakdown.json / reports. Safe to call again after the
@@ -998,19 +1069,15 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     dance.mark(breakdown)  # speech / singing share and product context per shot, for the motion-drive guard
     out = Path(out)
     set_lang(breakdown.get("lang", "zh"))
-    # remember the engine: apply-review / correct / eval call finalize without one and must not reset it.
-    # A model the user named (decompose --engine, prefs engine) goes into the remake intent unless it already names one;
-    # with none named, the remake part is planned for the default model
-    if engine:
-        from .generation import load_intent, save_intent
-
-        it = load_intent(out)
-        if not it.get("model"):
-            save_intent(out, {**it, "model": engine})
-    from .generation import DEFAULT_MODEL, load_intent
+    from .generation import load_intent, save_intent
     from .memory import pref
 
-    engine = breakdown["engine"] = engine or load_intent(out).get("model") or pref("engine") or DEFAULT_MODEL
+    # Only persist user selections. The prompt template does not select a generation service.
+    selected = load_intent(out)
+    engine = engine or selected.get("model") or (breakdown.get("intent") or {}).get("model") or pref("engine")
+    if engine and engine != selected.get("model"):
+        save_intent(out, {**selected, "model": engine})
+    breakdown["engine"] = engine
     shot_records = breakdown["shots"]
     audio = breakdown.get("audio", {})
     prov = breakdown.get("provenance", {})
@@ -1031,7 +1098,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
         merge_vlm(pack, breakdown.get("whole_video_vlm"))
         from .packaging import apply_review as apply_pack_review
 
-        apply_pack_review(pack)
+        with span("应用包装复核"):
+            apply_pack_review(pack)
         from .packaging import relocalize
 
         src = breakdown["source"]
@@ -1276,16 +1344,16 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     sb_items = []
     import cv2
 
-    for r in shot_records:
-        img = read_image(out / r["assets"]["first_frame"])
-        if img is not None:
-            sb_items.append((img, r["base"]["label"], f"#{r['index']} {LABEL_SHORT.get(r['base']['label'], r['base']['label'])} {r['base']['confidence']:.0%}",
-                             r["start"], r["end"]))
-    storyboard(sb_items, out / "storyboard.jpg")
+    with span("绘制分镜表", group="report"):
+        for r in shot_records:
+            img = read_image(out / r["assets"]["first_frame"])
+            if img is not None:
+                sb_items.append((img, r["base"]["label"], f"#{r['index']} {LABEL_SHORT.get(r['base']['label'], r['base']['label'])} {r['base']['confidence']:.0%}",
+                                 r["start"], r["end"]))
+        storyboard(sb_items, out / "storyboard.jpg")
 
     from .aspects.base import PHOTOGRAPHIC
     from .aspects.grade import measure_frames
-    from .generation import load_intent
 
     disk_intent = load_intent(out)
     if disk_intent.get("mode") != "match" or disk_intent.get("model") or disk_intent.get("swaps") or "intent" not in breakdown:
@@ -1300,7 +1368,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
             m = measure_frames([f for f in frames if f is not None])
             if m:
                 asp["grade"] = {"measured": m}
-    aspects.finalize(breakdown)
+    with span("汇总拍摄特征"):
+        aspects.finalize(breakdown)
     breakdown["aspects"] = round_floats(breakdown["aspects"])
     summary["aspects"] = aspects.summary_lines(breakdown)
     for rec in shot_records:  # the prompts carry this run's framing (shot size, angle, move): rebuild them now it is known
@@ -1324,17 +1393,20 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     if has_effects_stem:  # effects found on their own separated track replace the onsets picked off the mix
         from .effects import detect as detect_effects
 
-        audio["sfx"] = {"events": detect_effects(fx), "source": "effects_stem"}
+        with span("检测独立音效"):
+            audio["sfx"] = {"events": detect_effects(fx), "source": "effects_stem"}
     breakdown["audio_plan"] = merge_audio_with_vlm(audio, breakdown.get("whole_video_vlm"))
     if pack:
         from .packaging import finalize_pack
 
-        finalize_pack(breakdown, out, has_effects_stem=has_effects_stem)
+        with span("复核字幕与贴纸"):
+            finalize_pack(breakdown, out, has_effects_stem=has_effects_stem)
     if has_effects_stem:  # the same sound used again is one effect to find, counted
         from .effects import group as group_effects
 
         sfx_all = breakdown["audio_plan"].get("sfx_merged", [])
-        groups = group_effects(sfx_all, fx)
+        with span("合并重复音效"):
+            groups = group_effects(sfx_all, fx)
         out_groups = []
         for g in groups:
             mem = [sfx_all[i] for i in g["members"]]
@@ -1363,7 +1435,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
             pack["sfx_alignment"] = {**(pack.get("sfx_alignment") or {}), "sfx_on": counts, "sfx_on_possible": possible}
             pack["summary_zh"] = pack_summary({**pack, "stickers": [st for st in pack.get("stickers", []) if not st.get("in_picture")]},
                                               pack["sfx_alignment"])
-    srcs = classify_sound_sources(breakdown)
+    with span("判定声音来源"):
+        srcs = classify_sound_sources(breakdown)
     breakdown["sound_sources"] = srcs
     for t in breakdown["audio_plan"].get("plan", []):
         if t["track"] == "music" and srcs.get("music"):
@@ -1385,8 +1458,9 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     from .visual import audio_timeline
 
     if audio.get("has_audio"):
-        audio_timeline(audio, breakdown["audio_plan"].get("sfx_merged", []), [r["start"] for r in shot_records[1:]],
-                       breakdown["source"]["duration"], out / "audio.png")
+        with span("绘制声音时间线", group="report"):
+            audio_timeline(audio, breakdown["audio_plan"].get("sfx_merged", []), [r["start"] for r in shot_records[1:]],
+                           breakdown["source"]["duration"], out / "audio.png")
         breakdown["assets"]["audio_timeline"] = "audio.png"
     a_parts = []
     if audio.get("voice", {}).get("present"):
@@ -1429,14 +1503,16 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
         summary["packaging"] = pack.get("summary_zh", [])
     from .production import production_plan
 
-    breakdown["production_plan"] = production_plan(breakdown, out, engine=engine)
+    with span("生成复刻方案", group="report"):
+        breakdown["production_plan"] = production_plan(breakdown, out, engine=engine)
     summary["production"] = breakdown["production_plan"]["summary"]
     breakdown["summary"] = summary
     if (breakdown.get("moments") or {}).get("items"):
         from .moments import export as export_moments
 
         try:  # clips and frames of the special moments: seeks only, a failure must not lose the report
-            export_moments(breakdown, out)
+            with span("导出特殊时刻", group="report"):
+                export_moments(breakdown, out)
         except Exception as exc:  # noqa: BLE001
             LOG.warning("special moments export failed: %s", str(exc)[:160])
     code_idx = sorted(r["index"] for r in shot_records if r["base"]["label"] == "code_render")
@@ -1448,7 +1524,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
         have_idx = sorted({sc.get("shot") for sc in read_json(sc_file).get("scenes", [])}) if sc_file.is_file() else None
         if have_idx != code_idx:
             try:
-                sc = scene_frames(out, breakdown=breakdown)
+                with span("更新场景与图层"):
+                    sc = scene_frames(out, breakdown=breakdown)
                 breakdown["layer_scenes"] = {"file": "frames/scenes.json", "count": len(sc["scenes"])}
             except Exception as exc:  # noqa: BLE001
                 LOG.warning("scene frames skipped (%s: %s)", type(exc).__name__, exc)
@@ -1456,8 +1533,11 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     from .stems import cut_sfx
 
     plan_a = breakdown.get("audio_plan") or {}
-    cut_sfx(fx if has_effects_stem else src_path, plan_a.get("sfx_merged", []), out,
-            groups=[g for g in plan_a["sfx_groups"] if not g.get("in_scene")] if "sfx_groups" in plan_a else None)
-    write_json(out / "breakdown.json", breakdown, compact=True)
-    write_reports(breakdown, out)
+    with span("导出音效", group="report"):
+        cut_sfx(fx if has_effects_stem else src_path, plan_a.get("sfx_merged", []), out,
+                groups=[g for g in plan_a["sfx_groups"] if not g.get("in_scene")] if "sfx_groups" in plan_a else None)
+    with span("写入拆解数据", group="report"):
+        write_json(out / "breakdown.json", breakdown, compact=True)
+    with span("写入报告", group="report"):
+        write_reports(breakdown, out)
     return breakdown

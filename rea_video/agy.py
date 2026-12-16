@@ -19,7 +19,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .util import LOG
+from .diagnostics import note, span
+from .util import LOG, _timed_slot
 
 DEFAULT_MODEL = "gemini-4-neon-low"
 
@@ -71,6 +72,7 @@ class AgyClient:
             try:
                 got = json.loads(cached.read_text(encoding="utf-8"))
                 if isinstance(got, dict):
+                    note("agy 命中缓存", group="cache")
                     return got
             except (OSError, ValueError):
                 pass
@@ -89,13 +91,17 @@ class AgyClient:
             )
             last = ""
             for attempt in range(2):
-                with self._slots:
+                if attempt:
+                    note("agy 重试", group="retry", attempt=attempt + 1)
+                with _timed_slot("等待 agy 空闲名额", self._slots):
                     try:
-                        run = subprocess.run(
-                            [self.bin, "-p", ask, "--output-format", "json", "--model", self.model, "--sandbox",
-                             "--print-timeout", f"{int(self.timeout)}s"],
-                            cwd=tmp, capture_output=True, text=True, timeout=self.timeout + 60,
-                        )
+                        with span("调用 agy", group="external", attempt=attempt + 1) as stats:
+                            run = subprocess.run(
+                                [self.bin, "-p", ask, "--output-format", "json", "--model", self.model, "--sandbox",
+                                 "--print-timeout", f"{int(self.timeout)}s"],
+                                cwd=tmp, capture_output=True, text=True, timeout=self.timeout + 60,
+                            )
+                            stats["returncode"] = run.returncode
                     except subprocess.TimeoutExpired:
                         last = f"agy took longer than {int(self.timeout)} s"
                         continue
@@ -105,12 +111,15 @@ class AgyClient:
                     envelope = {}
                 text = str(envelope.get("response") or "") if isinstance(envelope, dict) else ""
                 if run.returncode != 0 or envelope.get("status") not in (None, "SUCCESS"):
+                    if not run.returncode:
+                        note("agy 返回失败状态", group="fallback")
                     last = (run.stderr or run.stdout or f"exit {run.returncode}").strip()[-300:]
                     LOG.warning("agy attempt %d failed: %s", attempt + 1, last[:200])
                     continue
                 try:
                     out = parse_json(text)
                 except ValueError as exc:
+                    note("agy 没有返回可解析的答案", group="fallback")
                     last = f"agy answer was not JSON: {exc}"
                     LOG.warning("agy attempt %d: %s", attempt + 1, last[:200])
                     continue

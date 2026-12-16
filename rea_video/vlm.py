@@ -36,7 +36,8 @@ from pathlib import Path
 
 from . import __version__
 from .classify import LABELS
-from .util import LOG
+from .diagnostics import note, span
+from .util import LOG, _timed_response
 
 
 @dataclass
@@ -237,8 +238,13 @@ class VLMClient:
         req = urllib.request.Request(self.cfg.base_url + "/chat/completions", data=body, method="POST",
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.cfg.api_key}",
                                               "User-Agent": f"rea-video/{__version__}"})
-        with urllib.request.urlopen(req, timeout=self.cfg.timeout) as resp:
-            data = json.loads(resp.read().decode())
+        details = {"sent_bytes": len(body)}
+        if model in self.cfg.models:  # configured order stays stable across successful fallbacks
+            details["model_index"] = self.cfg.models.index(model) + 1
+        with _timed_response("视觉模型请求", "api", urllib.request.urlopen, req, self.cfg.timeout, **details) as (resp, stats):
+            raw = resp.read()
+            stats["received_bytes"] = len(raw)
+        data = json.loads(raw.decode())
         try:
             choice = data["choices"][0]
             content = choice["message"]["content"]
@@ -266,11 +272,14 @@ class VLMClient:
             except ValueError as exc:
                 cut = isinstance(exc, TruncatedAnswer) or finish == "length"
                 if not cut:
+                    note("视觉模型没有返回可解析的答案", group="fallback")
                     raise
                 if budget >= ceiling:
+                    note("视觉模型回答截断，已达原有输出上限", group="fallback")
                     raise TruncatedAnswer(f"{exc} (cut off at max_tokens={budget}; raise REA_VLM_MAX_TOKENS)") from None
                 LOG.warning("VLM %s answer cut off at max_tokens=%d; asking again with %d", model, budget, min(ceiling, budget * 2))
                 budget = min(ceiling, budget * 2)
+                note("视觉模型回答截断后重试", group="retry")
                 continue
             if finish == "length":
                 LOG.info("VLM %s hit max_tokens=%d but its JSON was complete", model, budget)
@@ -292,11 +301,13 @@ class VLMClient:
             try:
                 got = json.loads(cached.read_text(encoding="utf-8"))
                 if isinstance(got, dict):
+                    note("视觉模型命中缓存", group="cache")
                     return got
             except (OSError, ValueError):
                 pass  # a half-written file from an interrupted run: ask again
         if self.gave_up:
             # the reason goes first: callers keep the head of the message, and "skipped" alone hides a bad key or a 500
+            note("此前请求连续失败，原流程跳过本次模型调用", group="fallback")
             raise RuntimeError(f"{self.dead_reason} (VLM skipped: earlier requests failed on every model)")
         has_video = any(mime.startswith("video/") for _, mime in media)
         part = self.video_part
@@ -312,8 +323,12 @@ class VLMClient:
         refused = False
         with self._lock:
             models_snapshot = list(self.models)
-        for model in models_snapshot:
+        for position, model in enumerate(models_snapshot):
+            if position:
+                note("切换备用视觉模型", group="fallback")
             for attempt in range(2):
+                if attempt:
+                    note("视觉模型重试", group="retry", attempt=attempt + 1)
                 try:
                     t = time.time()
                     out = self._answer(model, content, max_tokens)
@@ -333,7 +348,8 @@ class VLMClient:
                     return out
                 except urllib.error.HTTPError as exc:
                     try:
-                        why = exc.read()[:300].decode(errors="ignore").strip()
+                        with span("读取接口错误回复", group="response"):
+                            why = exc.read()[:300].decode(errors="ignore").strip()
                     except Exception:
                         why = ""
                     last = RuntimeError(f"HTTP {exc.code} {exc.reason}: {why}" if why else f"HTTP {exc.code} {exc.reason}")
@@ -341,6 +357,7 @@ class VLMClient:
                     if exc.code in self.REQUEST_ERRORS:
                         if has_video and not self._part_settled and not swapped:
                             # some endpoints take a clip only as a video_url part: try that form once
+                            note("切换视频传输格式", group="fallback", http_status=exc.code)
                             part, swapped = "video_url", True
                             content = build(part)
                             continue
@@ -356,17 +373,21 @@ class VLMClient:
                             wait = float(exc.headers.get("Retry-After") or 5)
                         except (TypeError, ValueError):
                             wait = 5.0
-                        time.sleep(min(max(wait, 1.0), 30.0))
+                        wait = min(max(wait, 1.0), 30.0)
+                        with span("视觉模型限流等待", group="backoff", wait_s=wait, http_status=exc.code):
+                            time.sleep(wait)
                     elif 400 <= exc.code < 500 and exc.code != 408:
                         break  # bad key, unknown model: retrying this model changes nothing, the next one may answer
                     else:
-                        time.sleep(1.5)
+                        with span("视觉模型请求失败后等待", group="backoff", wait_s=1.5, http_status=exc.code):
+                            time.sleep(1.5)
                 except (OSError, http.client.HTTPException, ValueError, KeyError) as exc:
                     last = exc
                     LOG.warning("VLM %s attempt %d failed: %s", model, attempt + 1, str(exc)[:200])
                     if isinstance(exc, TruncatedAnswer):
                         break  # already asked again up to the ceiling: the same call would be cut off again
-                    time.sleep(1.5)
+                    with span("视觉模型请求失败后等待", group="backoff", wait_s=1.5):
+                        time.sleep(1.5)
         if not refused and not isinstance(last, (ValueError, KeyError)):  # transport/server errors, not a bad answer
             with self._lock:
                 self.dead_reason = str(last)
@@ -725,4 +746,8 @@ def make_client(cache_dir: Path | None = None):
     cfg = VLMConfig.from_env()
     if cfg is not None:
         return VLMClient(cfg, cache_dir)
+    # An incomplete custom setup must not send the user's media to a different provider.
+    if any(os.getenv(k, "").strip() for k in ("REA_VLM_BASE_URL", "REA_VLM_API_KEY", "REA_VLM_MODEL")):
+        LOG.warning("外接模型配置不完整。请检查 REA_VLM_BASE_URL、REA_VLM_API_KEY 和 REA_VLM_MODEL，未切换服务商。")
+        return None
     return gemini.GeminiClient() if gemini.configured() else None

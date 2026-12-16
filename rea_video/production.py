@@ -26,7 +26,7 @@ from .aspects.vocab import canon, show
 from .plan import CODE_STYLES, Planner, code_scene, shot_prompts, with_acting
 from . import performance
 
-from .generation import ALL_GEN_LABELS, GEN_LABELS  # noqa: E402  what a video model makes, per remake intent
+from .generation import ALL_GEN_LABELS, DEFAULT_PROMPT_FORMAT, GEN_LABELS  # noqa: E402  what a video model makes, per remake intent
 
 SHOOT_LABELS = ("live_action", "stop_motion")
 GEN_ZH = LangDict({"ai_video": "AI 视频", "cg_3d": "3D 渲染", "anim_2d": "2D 动画", "live_action": "实拍", "stop_motion": "定格动画",
@@ -171,21 +171,16 @@ def model_facts(model_id: str | None, source: bool = True) -> str:
 
 
 # ---------------------------------------------------------------- model choice
-def pick_model(planner: Planner, engine: str) -> tuple[dict | None, dict | None]:
-    """-> (the user's engine as a capability entry, the model the generation units are planned for).
-    Plan for the named model when the capability map has it as a video generator (shot by shot if it cannot do
-    multi-shot); a name the map does not know falls back to the first live multi-shot model in R11."""
-    live = {k: m for k, m in planner.models.items() if m.get("status") not in ("shutdown", "deprecated")}
-    eng = next((m for m in live.values() if _norm(m["id"]) == _norm(engine)), None)
+def pick_model(planner: Planner, engine: str | None) -> tuple[dict | None, dict | None]:
+    """Return the matching entry and its usable video format. Never substitute another named model."""
+    key = _norm(engine or DEFAULT_PROMPT_FORMAT)
+    live = [m for m in planner.models.values() if m.get("status") not in ("shutdown", "deprecated")]
+    eng = next((m for m in live if _norm(m["id"]) == key), None)
+    if not eng:
+        eng = next((m for m in live if _norm(m.get("name") or "") == key), None)
     if eng and eng.get("category") == "video" and {"video.t2v", "video.i2v_first_frame"} & set(eng.get("primitives", [])):
         return eng, eng
-    best = None
-    for mid in (planner.rules.get("R11-recurring-character") or {}).get("prefer", []):
-        m = live.get(mid)
-        if m and m.get("status") == "ga" and "video.multi_shot" in m.get("primitives", []):
-            best = m
-            break
-    return eng, best or eng
+    return eng, None
 
 
 PROMPTING_FIELDS = (("structure", "结构"), ("language", "语言"), ("length", "长度"), ("multi_shot", "多镜头和时间"),
@@ -351,7 +346,7 @@ def _talk_in(b: dict, units: list[dict]) -> bool:
     return any(min(z, float(ln.get("end", 0))) - max(a, float(ln.get("start", 0))) > 0.3
                for ln in lines for a, z in spans)
 
-def production_plan(b: dict, out: Path, engine: str = "minimax-h3") -> dict:
+def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
     """The remake part: generation units (for the model and intent in remake/intent.yaml), motion drive, shooting
     scenes, code builds, local rebuilds, film clips. `engine` is used when the intent names no model."""
     from . import generation as gen_mod
@@ -381,7 +376,8 @@ def production_plan(b: dict, out: Path, engine: str = "minimax-h3") -> dict:
 
     same_prev = {r["index"]: same_scene(p, r) for p, r in zip(shots, shots[1:])}
     new_scene = {r["index"] for r in shots if not same_prev.get(r["index"], False)}
-    eng, model = pick_model(planner, intent.get("model") or engine)
+    requested = intent.get("model") or engine
+    _, model = pick_model(planner, requested)
     gen = [r for r in shots if r["base"]["label"] in gen_labels]
     from .i18n import using
 
@@ -405,16 +401,17 @@ def production_plan(b: dict, out: Path, engine: str = "minimax-h3") -> dict:
                   "video_ref": g.get("video_ref", "none"), "spec": g["spec"], "rules": g["rules"], "units": units,
                   "image_tasks": g.get("image_tasks", []), "discontinuous_montage": bool(g.get("discontinuous_montage")),
                   "intent": intent}
+    if not model:
+        plan["model_name"] = T("通用提示词", "Generic prompts")
+        plan["engine_note"] = T("找不到 {e} 对应的视频提示词格式。已保留通用草稿，未改用其他模型。",
+                                "No video prompt format found for {e}. Kept generic drafts without switching models.",
+                                e=requested or DEFAULT_PROMPT_FORMAT)
     lim = g["spec"]
     gen_shots = sum(len(u["shots"]) for u in units)
     if units:
         calls = sum(u["calls"] for u in units)
         plan["calls"] = calls
         plan["gen_shots"] = gen_shots
-        if model and (not eng or eng["id"] != model["id"]):
-            plan["engine_note"] = T("能力地图里没有 {e}，这里按 {m} 规划（单次 ≤{mx:.0f}s），共 {c} 次；先查这个模型的资料补进能力地图",
-                                    "The capability map has no {e}; this plan is for {m} (≤{mx:.0f}s per call), {c} call{cs} in total. Look the model up and add it first",
-                                    e=intent.get("model") or engine, m=model_name(model["name"]), mx=lim["max"], c=calls, cs=_s(calls))
         if model and planner.prompting.get(model["id"]):
             plan["prompting"] = planner.prompting[model["id"]]
         voice = ((b.get("audio") or {}).get("voice") or {}).get("present")
@@ -513,7 +510,7 @@ def summary_line(plan: dict, b: dict) -> str:
         what = " + ".join(T("{g} {v} 镜", "{v} {g} shot{s}", g=GEN_ZH.get(k, k), v=v, s=_s(v)) for k, v in kinds.items())
         nu = len(plan["units"])
         again = sum(len(u.get("reused") or []) for u in plan["units"])
-        bits.append(T("{what} → {u} 个生成单元、{c} 次 {m} 调用", "{what} → {u} generation unit{us}, {c} {m} call{cs}",
+        bits.append(T("{what} → {u} 个生成单元，按 {m} 格式预计生成 {c} 次（未提交）", "{what} → {u} generation unit{us} in {m} format, estimated {c} call{cs} (not submitted)",
                       what=what, u=nu, us=_s(nu), c=plan["calls"], cs=_s(plan["calls"]), m=plan["model_name"])
                     + (T("（另有 {n} 镜是同一段成片重复使用，直接剪）", " (plus {n} shot{s} reusing the same clip, just cut)", n=again, s=_s(again)) if again else ""))
     if plan.get("drive"):

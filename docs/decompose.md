@@ -78,7 +78,9 @@
 ## 4. 产物
 
 ```
-out/<name>/
+out/YYYYMMDD_HHMMSS_视频名_任务编号/
+  timing.html      任务编号、各步骤耗时和排查建议
+  timing/          按命令分别记录的本地日志
   breakdown.json   Video IR（rea_video.breakdown.v1）：每镜特征、证据、概率、叠加层、复刻计划
   report.html/md   人读报告（同一份内容，HTML 由 Markdown 渲染）：结论 → 内容与结构（概括、钩子、结构时间轴、脚本）→ 角色、场景与道具 →
                    声音（人声 / 背景音乐 / 音效 / 环境声各一张卡）→ 拍法、打光与剪辑 → 剪辑包装层 → 复刻方案（含真实素材和参考素材清单）→

@@ -32,6 +32,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .diagnostics import measured, note, span
 from .media import VideoInfo, extract_frame, iter_frames
 from .overlay import get_ocr
 from .util import LOG, read_image, write_image
@@ -329,14 +330,16 @@ def _band(cy: float) -> str:
 def ocr_pass(path: str | Path, info: VideoInfo, max_calls: int = OCR_MAX) -> tuple[list[dict], float]:
     """OCR the whole video at a fixed rate. Returns (items, step_seconds). Frames that did not change since the
     last OCR'd frame reuse its result."""
-    ocr = get_ocr()
+    ocr = measured("初始化文字识别", get_ocr)
     if ocr is None or info.duration <= 0:
+        note("跳过全片文字识别", group="fallback", unavailable=ocr is None)
         return [], 0.0
     fps = min(OCR_FPS, max(0.5, max_calls / info.duration))
     portrait = (info.height > info.width) != (info.rotation in (90, 270))
     width = 720 if portrait else 1280
     items: list[dict] = []
     prev_small, prev = None, []
+    calls = reused = errors = 0
     for i, f in enumerate(iter_frames(path, info, width, fps=fps)):
         t = round(i / fps, 3)
         H, W = f.shape[:2]
@@ -344,12 +347,15 @@ def ocr_pass(path: str | Path, info: VideoInfo, max_calls: int = OCR_MAX) -> tup
         # reuse the last result only if no 8x8 block changed (a new subtitle line is a small local change)
         if prev_small is not None and small.shape == prev_small.shape and float(
                 cv2.absdiff(small, prev_small).reshape(small.shape[0] // 8, 8, small.shape[1] // 8, 8).mean(axis=(1, 3)).max()) < 2.0:
+            reused += 1
             items += [dict(it, t=t) for it in prev]
             continue
         prev_small = small
+        calls += 1
         try:
             res, _ = ocr(f)
         except Exception as exc:  # pragma: no cover
+            errors += 1
             LOG.debug("ocr failed at %.2f: %s", t, exc)
             res = None
         cur = []
@@ -366,6 +372,7 @@ def ocr_pass(path: str | Path, info: VideoInfo, max_calls: int = OCR_MAX) -> tup
                         "angle": round(ang, 1), "style": text_style(f, bx)})
         prev = cur
         items += cur
+    note("文字识别统计", group="result", calls=calls, reused=reused, errors=errors)
     return items, 1.0 / fps
 
 
@@ -1488,11 +1495,11 @@ def analyze(path: str | Path, info: VideoInfo, cuts: list[float], out_dir: Path 
             speech: bool | None = None) -> dict:
     """Whole-video packaging pass: text cues (subtitles / 花字 / titles / labels) and stickers. speech=False (no voice
     in the audio) rules out keywords lighting up as they are said."""
-    items, step = ocr_pass(path, info) if ocr else ([], 0.0)
-    cues = build_cues(items, step) if items else []
+    items, step = measured("全片文字识别", ocr_pass, path, info) if ocr else ([], 0.0)
+    cues = measured("整理字幕时间线", build_cues, items, step) if items else []
     for k, c in enumerate(sorted(cues, key=lambda c: (c["t0"], c["bbox"][1])), 1):
         c["id"] = f"text_{k:03d}"
-    small, dstep = dense_pass(path, info, cues)
+    small, dstep = measured("密集抽帧校准字幕", dense_pass, path, info, cues)
     for c in cues:
         c["_first"], c["_last"] = c["t0"], c["t1"] - step  # OCR sightings, before refinement moves t0 / t1
     # refine timing; a cue cannot extend into its neighbours at the same place
@@ -1537,13 +1544,14 @@ def analyze(path: str | Path, info: VideoInfo, cuts: list[float], out_dir: Path 
                             c["style"][k2] = donor[k2]
     for c in cues:
         c["style_zh"] = style_text(c["style"], c["line_h"], info.height if info.rotation not in (90, 270) else info.width)
-    stickers = find_stickers(small, dstep, cuts, cues, info.duration) if len(small) else []
+    stickers = measured("检测贴纸", find_stickers, small, dstep, cuts, cues, info.duration) if len(small) else []
     if out_dir is not None and stickers:
         d = Path(out_dir) / "packaging"
         d.mkdir(parents=True, exist_ok=True)
         for s in stickers:
             try:
-                p = extract_frame(path, (s["t0"] + s["t1"]) / 2, d / f"{s['id']}_frame.jpg", width=720)
+                with span("提取贴纸画面"):
+                    p = extract_frame(path, (s["t0"] + s["t1"]) / 2, d / f"{s['id']}_frame.jpg", width=720)
                 img = read_image(p)
                 if img is not None:
                     H, W = img.shape[:2]

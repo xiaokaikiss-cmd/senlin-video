@@ -21,7 +21,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .util import LOG
+from .diagnostics import note, span
+from .util import LOG, _timed_slot
 
 
 class ClaudeReaderError(RuntimeError):
@@ -137,6 +138,7 @@ class ClaudeClient:
             try:
                 got = json.loads(cached.read_text(encoding="utf-8"))
                 if isinstance(got, dict):
+                    note("Claude 命中缓存", group="cache")
                     return got
             except (OSError, ValueError):
                 pass
@@ -161,22 +163,29 @@ class ClaudeClient:
                 command += ["--model", self.model]
             last = ""
             for attempt in range(2):
-                with self._slots:
+                if attempt:
+                    note("Claude 重试", group="retry", attempt=attempt + 1)
+                with _timed_slot("等待 Claude 空闲名额", self._slots):
                     try:
-                        run = subprocess.run(command, cwd=tmp, input=message, capture_output=True, text=True,
-                                             timeout=self.timeout)
+                        with span("调用 Claude", group="external", attempt=attempt + 1) as stats:
+                            run = subprocess.run(command, cwd=tmp, input=message, capture_output=True, text=True,
+                                                 timeout=self.timeout)
+                            stats["returncode"] = run.returncode
                     except subprocess.TimeoutExpired:
                         last = f"claude took longer than {int(self.timeout)} s"
                         continue
                 envelope = _result_line(run.stdout)
                 text = str(envelope.get("result") or "") if isinstance(envelope, dict) else ""
                 if run.returncode != 0 or (isinstance(envelope, dict) and envelope.get("is_error")):
+                    if not run.returncode:
+                        note("Claude 返回失败状态", group="fallback")
                     last = (run.stderr or text or run.stdout or f"exit {run.returncode}").strip()[-300:]
                     LOG.warning("claude attempt %d failed: %s", attempt + 1, last[:200])
                     continue
                 try:
                     out = parse_json(text)
                 except ValueError as exc:
+                    note("Claude 没有返回可解析的答案", group="fallback")
                     last = f"claude answer was not JSON: {exc}"
                     LOG.warning("claude attempt %d: %s", attempt + 1, last[:200])
                     continue

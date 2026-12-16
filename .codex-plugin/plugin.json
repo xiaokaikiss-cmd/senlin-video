@@ -1,6 +1,6 @@
 {
   "name": "rea-video",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "senlin-video identifies how each shot was made, analyzes editing, sound and source footage, and creates a remake plan. It also finds reveals and highlights. 逐镜头拆解视频，分析剪辑、声音和素材，给出复刻方案。",
   "author": { "name": "xiaokaikiss-cmd" },
   "homepage": "https://github.com/xiaokaikiss-cmd/senlin-video",

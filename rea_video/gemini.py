@@ -17,8 +17,9 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__
+from .diagnostics import note, span
 from .media import duration_s
-from .util import LOG
+from .util import LOG, _timed_response
 
 API = "https://generativelanguage.googleapis.com"
 DEFAULT_MODEL = "gemini-3.7-flash"
@@ -58,11 +59,22 @@ class GeminiClient:
     def _call(self, method: str, url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 120.0):
         req = urllib.request.Request(url, data=data, method=method,
                                      headers={"x-goog-api-key": self.key, "User-Agent": f"rea-video/{__version__}", **(headers or {})})
+        action = {
+            "start": "Gemini 创建上传会话",
+            "upload, finalize": "Gemini 上传文件",
+            "GET": "Gemini 查询文件状态",
+            "DELETE": "Gemini 删除文件",
+            "POST": "Gemini 生成内容",
+        }.get((headers or {}).get("X-Goog-Upload-Command", method), "Gemini 请求")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return dict(r.headers), r.read()
+            with _timed_response(action, "api", urllib.request.urlopen, req, timeout,
+                                 sent_bytes=len(data or b"")) as (r, stats):
+                response_headers, raw = dict(r.headers), r.read()
+                stats["received_bytes"] = len(raw)
+                return response_headers, raw
         except urllib.error.HTTPError as exc:
-            body = exc.read()[:300].decode("utf-8", "replace")
+            with span("读取接口错误回复", group="response"):
+                body = exc.read()[:300].decode("utf-8", "replace")
             raise GeminiError(f"HTTP {exc.code}: {body}") from None
 
     def _upload(self, p: Path, mime: str, max_wait: float = 900.0) -> dict:
@@ -80,7 +92,8 @@ class GeminiClient:
         waited = 0.0
         try:
             while info.get("state") == "PROCESSING" and waited < max_wait:
-                time.sleep(2.0)
+                with span("Gemini 等待文件处理", group="backoff", wait_s=2.0, poll=True):
+                    time.sleep(2.0)
                 waited += 2.0
                 info = json.loads(self._call("GET", f"{API}/v1beta/{info['name']}")[1])
         except Exception:
@@ -132,13 +145,18 @@ class GeminiClient:
                         "generationConfig": {"maxOutputTokens": budget, "temperature": 0.2, "responseMimeType": "application/json"}}
                 _, raw = self._call("POST", f"{API}/v1beta/models/{self.model}:generateContent", json.dumps(body).encode(),
                                     {"Content-Type": "application/json"}, timeout=self.timeout)
-                data = json.loads(raw)
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    note("Gemini 回复格式异常", group="fallback")
+                    raise
                 cand = (data.get("candidates") or [{}])[0] if isinstance(data, dict) else {}
                 finish = str(cand.get("finishReason") or "") if isinstance(cand, dict) else ""
                 try:
                     text = "".join(pt.get("text", "") for pt in cand["content"]["parts"])
                 except (KeyError, IndexError, TypeError) as exc:
                     if finish != "MAX_TOKENS":  # e.g. a safety block: not something a bigger budget fixes
+                        note("Gemini 未返回答案", group="fallback")
                         raise GeminiError(f"no answer: {str(data)[:200]}") from exc
                     text = ""  # the whole budget went to thinking
                 try:
@@ -147,12 +165,15 @@ class GeminiClient:
                     return parse_json(text)
                 except ValueError as exc:
                     if finish != "MAX_TOKENS":
+                        note("Gemini 没有返回可解析的答案", group="fallback")
                         raise
                     if budget >= ceiling:
+                        note("Gemini 回答截断，已达原有输出上限", group="fallback")
                         raise TruncatedAnswer(f"{exc} (cut off at maxOutputTokens={budget}; raise REA_VLM_MAX_TOKENS)") from None
                     LOG.warning("Gemini %s answer cut off at maxOutputTokens=%d; asking again with %d",
                                 self.model, budget, min(ceiling, budget * 2))
                     budget = min(ceiling, budget * 2)
+                    note("Gemini 回答截断后重试", group="retry")
         finally:
             for name in uploaded:
                 self._delete(name)

@@ -32,6 +32,7 @@ from .classify import LABEL_ZH
 from .i18n import T, join, lang, model_name, semi, shot_ids, using
 from .plan import camera_move_words, framing_words, hailuo_bracket, shot_prompts, with_acting
 
+DEFAULT_PROMPT_FORMAT = "seedance-2.5"  # Local planning rules only. Never selects an API client.
 REF_CLIP_S = 15.0  # one reference video: Seedance / Kling take clips up to about 15 s each
 SHORT_UNIT_S = 3.0  # a call this short on its own is unstable and wasteful
 CALLS_PER_MIN = 12  # more calls than this per generated minute: the plan is cutting too finely
@@ -1207,9 +1208,6 @@ def checks(plan: dict, intent: dict, prompts: dict[str, str], notes: dict | None
     if units and gen_seconds > 0 and calls / (gen_seconds / 60) > CALLS_PER_MIN:
         add("warn", T("{c} 次生成做 {s:.0f} 秒，切得太碎", "{c} calls for {s:.0f}s: cut too finely", c=calls, s=gen_seconds))
     return out
-
-
-DEFAULT_MODEL = "minimax-h3"  # used until the user names a model or sets a usual one (prefs engine)
 
 
 REWRITE_TEMPLATE = """You are an expert video-generation prompt engineer.

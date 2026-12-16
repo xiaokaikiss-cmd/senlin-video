@@ -7,9 +7,13 @@ from .i18n import ui_lang
 
 _CAPSULE_ROOT = "capsule-cinema repo; defaults to $CAPSULE_CINEMA_ROOT, prefs capsule_root, then ~/code/github/capsule-cinema"
 _OUT_DIR = "decompose output directory"
+_TASK_OUT = "use this exact directory (pass the previous out value to continue a task)"
+_TASK_ROOT = "create a new task directory under this parent (default: out)"
 _NO_VLM_AGENT = "no VLM this run (overrides vlm=on in prefs): write tasks for an agent that can read images"
 
 HELP = {
+    "timing": "inspect live timings, diagnose failures or compare runs",
+    "timing.inputs": "output directories, timing.html reports or individual .jsonl logs",
     "": "Reverse-engineer a video shot by shot: live action / AI-generated / code-rendered / mixed, with a remake plan",
     "verbose": "print debug logs and full tracebacks on error",
     "env_file": "extra .env file (for example capsule-cinema/.env, for VLM settings)",
@@ -17,7 +21,10 @@ HELP = {
 
     "decompose": "break down a video",
     "decompose.video": "input video file",
-    "decompose.out": "output directory (default: out/<video-stem>)",
+    "decompose.out": _TASK_OUT,
+    "decompose.out_root": _TASK_ROOT,
+    "survey.out": _TASK_OUT,
+    "survey.out_root": _TASK_ROOT,
     "decompose.workers": "parallel VLM workers (default 3)",
     "decompose.vlm": "use a vision model (VLM) to judge each shot; recommended. Without it, live action / AI / 3D are harder to tell apart",
     "decompose.no_vlm": "no VLM this run (overrides vlm=on in prefs)",
@@ -27,7 +34,7 @@ HELP = {
     "decompose.no_packaging": "skip the edit packaging layer (caption timeline, styled text, stickers / GIFs, sound-effect sync); saves about 30-50 s per minute of video",
     "decompose.lang": "language of the report, verdict and VLM descriptions: zh (default) / en; follow the language of the request, or set a default with prefs lang",
     "decompose.max_vlm_shots": "maximum VLM calls (default 60); with more shots, the least certain go first and the rest use measured evidence only",
-    "decompose.engine": "video model to plan the remake for (an id from rea-video models); defaults to prefs engine, then minimax-h3",
+    "decompose.engine": "remake prompt format (uses your saved choice, otherwise Seedance 2.5). Does not submit video generation jobs",
     "decompose.meta": 'platform metadata JSON, for example {"aigc": true, "music": {"title": "xx", "author": "yy", "is_original": false, "popular": true}}',
     "decompose.no_asr": "skip local speech recognition (runs only with rea-video[asr]: transcribes lines and timing from the vocal stem; downloads about 160 MB on first use)",
     "decompose.asr_lang": "speech language: auto (default, SenseVoice detects Chinese / English / Japanese / Korean / Cantonese), bn Bengali (downloads about 90 MB on first use); set a default with prefs asr_lang",
@@ -38,7 +45,8 @@ HELP = {
 
     "stems": "only split the audio into original / vocals / music tracks",
     "stems.video": "input video or audio file",
-    "stems.out": "output directory (default: out/<video-stem>)",
+    "stems.out": _TASK_OUT,
+    "stems.out_root": _TASK_ROOT,
     "probe": "only show container metadata and source clues",
     "probe.video": "input video file",
     "probe.tags": "include raw container and stream tags",

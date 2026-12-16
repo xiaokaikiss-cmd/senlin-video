@@ -349,7 +349,7 @@ def _picture_how(b: dict) -> str:
         bits.append(T("分 {k} 个场景拍", "filmed in {k} scene{s}", k=len(plan["shoot"]), s="" if len(plan["shoot"]) == 1 else "s"))
     if plan.get("units"):
         again = any(u.get("reused") for u in plan["units"])
-        bits.append(T("AI 分 {k} 次生成", "AI in {k} generation{s}", k=plan.get("calls") or len(plan["units"]), s="" if (plan.get("calls") or 1) == 1 else "s")
+        bits.append(T("AI 预计生成 {k} 次", "Estimated {k} AI generation{s}", k=plan.get("calls") or len(plan["units"]), s="" if (plan.get("calls") or 1) == 1 else "s")
                     + (T("，重复出现的片段从成片里剪", ", repeated clips cut from the result") if again else ""))
     if plan.get("avatar"):
         bits.append(T("数字人口播", "avatar talking head"))
@@ -511,7 +511,7 @@ def _plan_md(b: dict) -> list[str]:
             body += [T("器材（按测得的光线推的）：", "Gear (inferred from the measured light):")] + [f"- {g}" for g in sp["gear"]]
         sub(T("拍摄", "Shoot"), body)
     if parts.get("units"):
-        steps.append(T("**AI 生成**：{c} 次生成，见下方「AI 生成」", "**Generate**: {c} generation{s}, see “AI generation” below",
+        steps.append(T("**AI 生成**预计 {c} 次，详见下方方案", "**AI generation** is estimated at {c} run{s}. See the plan below.",
                        c=plan.get("calls") or len(plan["units"]), s="" if (plan.get("calls") or 1) == 1 else "s"))
         pre = parts.get("pre", [])
         if pre:  # grouping rules, the model's prompt conventions, the input primer: needed when writing prompts, not to follow the steps
@@ -533,7 +533,7 @@ def _plan_md(b: dict) -> list[str]:
                   "prompting skill) into `remake/prompts.json`, numbering images in the unit's reference order, and have the agent check the format.",
                   u=join(drafts), m=m)) if drafts else "")
         n_calls = plan.get("calls") or len(plan["units"])
-        sub(T("AI 生成", "AI generation"), [T("**分 {c} 次生成，共 {s:.0f} 秒**", "**{c} generation{p}, {s:.0f} s in total**", c=n_calls, p="" if n_calls == 1 else "s",
+        sub(T("AI 生成", "AI generation"), [T("**预计生成 {c} 次，合计 {s:.0f} 秒画面**", "**Estimated {c} generation{p} for {s:.0f} s of footage**", c=n_calls, p="" if n_calls == 1 else "s",
                                               s=sum(float(u.get("duration") or 0) for u in plan["units"])), ""] + ([tip, ""] if tip else []) + parts["units"] + pre)
     if parts.get("drive"):
         steps.append(T("**动作驱动**：舞蹈 / 动作镜头用原片当驱动，见下方「动作驱动」", "**Motion drive**: the dance / action shots are driven from the source, see “Motion drive” below"))
@@ -563,12 +563,14 @@ def _plan_md(b: dict) -> list[str]:
     from .production import model_facts
 
     head = ["", T("# 第二部分 · 复刻方案", "# Part two · Remake plan"), ""]
+    if plan.get("engine_note"):
+        head += ["> " + plan["engine_note"], ""]
     if chosen and plan.get("units"):
         from .generation import check_lines
 
         it = b.get("intent") or {}
-        head += [T("按 **{m}** 排：{f}。想用别的模型直接说，分段、时长和提示词会按那个模型重排。",
-                   "Planned for **{m}**: {f}. Name another model and the split, lengths and prompts are redone for it.",
+        head += [T("提示词按 **{m}** 格式编排。{f}。本次只生成方案，未提交视频生成任务。",
+                   "Prompts follow the **{m}** format. {f}. Planning has not submitted any video generation jobs.",
                    m=plan.get("model_name") or plan.get("model"), f=model_facts(plan.get("model"), source=False)), ""]
         head += [T("- 换：{f} → {t}", "- Swap: {f} → {t}", f=x["from"] or "—", t=x["to"] or T("参考图", "the reference image"))
                  + (T("（有参考图）", " (with image)") if x.get("image") else "") for x in it.get("swaps") or []]

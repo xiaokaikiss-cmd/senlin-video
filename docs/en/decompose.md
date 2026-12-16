@@ -81,7 +81,9 @@ Other checks:
 ## 4. Output
 
 ```
-out/<name>/
+out/YYYYMMDD_HHMMSS_video-name_task-id/
+  timing.html      Task ID, step timings and troubleshooting suggestions
+  timing/          Local logs for individual commands
   breakdown.json   Video IR (rea_video.breakdown.v1): features, evidence, probabilities, overlays and remake plan per shot
   report.html/md   Human-readable report (same content; HTML is rendered from Markdown): verdict → content and structure (summary, hook, structure timeline, script) → characters, scenes and props →
                    sound (one card each for voice / music / effects / ambience) → shooting, lighting and editing → editing and packaging layer → remake plan (with real asset and reference lists) →

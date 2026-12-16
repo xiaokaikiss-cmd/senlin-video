@@ -1,6 +1,6 @@
 """Take this machine's paths out of breakdown packages written before packages became portable.
 
-Report by default; `apply=True` rewrites. The source video stays findable through $REA_VIDEO_HOME/sources.json.
+Report by default; `apply=True` rewrites. Source paths stay in the local index under $REA_VIDEO_HOME.
 Paths a later step still opens (the user's swap images, remake/ run files) are kept and listed: do not share those as is.
 """
 from __future__ import annotations
@@ -123,9 +123,9 @@ def _replace(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def _remembered(src: dict) -> bool:
+def _remembered(src: dict, root: Path) -> bool:
     try:
-        return bool(json.loads(_sources_file().read_text(encoding="utf-8")).get(_source_key(src)))
+        return bool(json.loads(_sources_file(root).read_text(encoding="utf-8")).get(_source_key(src)))
     except (OSError, ValueError):
         return False
 
@@ -146,8 +146,8 @@ def clean_package(root: Path, apply: bool = False) -> dict:
         res["cleaned"].append(BREAKDOWN)
         if apply:
             new = _portable_breakdown(b, root)  # also records where the video is
-            if source_is_local and Path(src_path).is_absolute() and Path(src_path).is_file() and not _remembered(src):
-                res["error"] = f"could not record the source video in {_sources_file()}; package left as it was"
+            if source_is_local and Path(src_path).is_absolute() and Path(src_path).is_file() and not _remembered(src, root):
+                res["error"] = f"could not record the source video in {_sources_file(root)}; package left as it was"
                 res["cleaned"] = []
                 return res
             jobs.append((p, old, new, False))

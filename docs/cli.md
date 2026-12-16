@@ -33,34 +33,41 @@ Claude Code 也可以按插件装 skill（CLI 仍需 `pip install`，skill 第�
 
 ## 快速开始
 
+**每个任务一个目录。** 首次运行 `decompose`、`survey` 或 `stems` 时省略 `-o`，默认新建 `out/YYYYMMDD_HHMMSS_视频名_随机编号/`。要换保存位置，加 `--out-root "我的视频分析"`，每个新任务仍有独立子目录。脚本需要指定确切目录或续跑同一任务时才用 `-o`。多个窗口不要共用同一个 `-o`。
+
+用当前智能体分析它能处理且已收到的视频、图片、音频或文字，无需另选服务商。没有音频时，注明依据是转写、字幕或信号测量，语气待确认。只有明确启用并配置外接 VLM 时才使用它。
+
+下面前三种方式选一种。首次返回的 JSON 中，`task_id` 是任务编号，`out` 是自动分配的绝对路径，`timing` 指向耗时报告。把下文的 `$OUT` 换成本任务的 `out` 实际路径，保留引号。重试和后续操作都沿用它，别按时间找最新目录。
+
 ```bash
+# 1. 只做本地分析
+rea-video decompose "ref.mp4" --no-vlm
 
-# 1. 只做确定性取证（离线、免费）
-rea-video decompose ref.mp4 -o out/ref
-
-# 2. 加 VLM（建议，不强制）：让多模态大模型看画面，实拍/AI/3D 判断更准
-#    直接用 Gemini（模型用 REA_GEMINI_MODEL 改），连声音一起看片段
-export GEMINI_API_KEY=...
-rea-video decompose ref.mp4 -o out/ref --vlm
-#    用其他多模态模型：export REA_VLM_BASE_URL=https://.../v1 REA_VLM_API_KEY=... REA_VLM_MODEL=gpt-4o
-#    配置也可以放在文件里：rea-video --env-file <path> decompose ref.mp4 -o out/ref --vlm
+# 2. 使用已启用的外接 VLM，自动完成预览
+rea-video decompose "ref.mp4" --vlm
+#    沿用已配置的 GEMINI_API_KEY 或 REA_VLM_BASE_URL、REA_VLM_API_KEY、REA_VLM_MODEL
+#    配置也可以放在文件里：rea-video --env-file "配置文件路径" decompose "ref.mp4" --vlm
 #    VLM 调用全部失败时不会中断，报告和 `rea-video summary` 的 "VLM:" 一行会写明"全部调用失败，等同未开"
 
-open out/ref/report.html
+# 3. 让能看图的 agent 完成预览。首次运行后记下 out
+rea-video survey "ref.mp4" --no-vlm
+#    每轮填完答案后带上 -o 继续，直到 status 为 done
+rea-video survey "ref.mp4" --no-vlm -o "$OUT"
+rea-video decompose "ref.mp4" --no-vlm -o "$OUT"
 
-# 3. 没有 VLM，但 agent 自己能看图（zcode、Claude Code 等多模态 agent）：让 agent 当 VLM
-rea-video survey ref.mp4 -o out/ref  # 先看全片总览再局部细看：定切点、转场和每镜关键帧（答完再跑同一条命令，直到 done）
-rea-video decompose ref.mp4 -o out/ref   # 镜头按 survey 的切点切分
-rea-video review out/ref             # 生成逐镜看图任务和答案模板
-rea-video apply-review out/ref --by zcode   # agent 填完答案后并入结论和报告
+# 拆解完成后，可查看摘要、打开报告或让 agent 逐镜复核
+rea-video summary "$OUT/breakdown.json"
+open "$OUT/report.html"  # macOS，其他系统可直接双击文件
+rea-video review "$OUT"
+rea-video apply-review "$OUT" --by zcode   # agent 填完答案后并入结论和报告
 
-# 4. 用户纠正和偏好会被记住（存在 ~/.rea-video，可用 REA_VIDEO_HOME 改位置）
-rea-video correct out/ref --shots 3 --label still_motion --note "这是定格动画"
-rea-video prefs vlm on && rea-video prefs --note "报告尽量短"
+# 用户纠正和偏好会被记住（存在 ~/.rea-video，可用 REA_VIDEO_HOME 改位置）
+rea-video correct "$OUT" --shots 3 --label still_motion --note "这是定格动画"
+rea-video prefs --note "报告尽量短"
 rea-video memory
 
 # 只剥离声音：stems/original.wav（原声）、vocals.wav（人声干声）、music.wav（配乐）、effects.wav（音效）
-rea-video stems ref.mp4 -o out/ref
+rea-video stems "ref.mp4"
 ```
 
 分轨用两个模型，都在本机 CPU 上跑，第一次用时自动下载到 `$REA_VIDEO_MODELS`（默认 `~/.cache/rea-video/models`）：
@@ -80,15 +87,42 @@ rea-video stems ref.mp4 -o out/ref
 ...
 ```
 
-## 和 capsule-cinema 一起复刻
+## 分析慢、卡住或报错时怎么查
+
+照常分析。启动时看终端中的「耗时报告」，双击这个任务目录下的 `timing.html`。运行中网页约每 15 秒刷新，完成或报错后重新打开同一个文件。每条分析命令还会在 `timing/` 下单独保存一份 `.jsonl` 日志。任务目录或日志目录无法写入时，诊断可能缺失，程序会继续执行原流程。
+
+- **进度**。本机按镜头计数，模型按任务计数。一个任务可能代表一组镜头、运镜或整片，结束的任务中也可能有失败项。没有可靠总数时只显示记录到的步骤。等待智能体看图期间，程序没有新的进度，下一条命令开始时继续记录。
+- **意外退出**。如果「记录至」一直不变，请看终端是否已退出。断电或强制关闭时网页可能比日志早一个刷新周期。下面的命令会读到最后一条写完的记录，无法从缺失的结束标记推断退出原因。
+- **先看总览，再查细节**。“时间花在哪”把重叠的时间只计一次。“每一步用了多久”可展开查看每个镜头、本机能观测到的请求和下载。收到响应前的耗时包括连接、上传、服务排队和处理。程序无法单独测出智能体内部的推理耗时。
 
 ```bash
-CC=~/code/github/capsule-cinema   # capsule-cinema 仓库；也可以设 CAPSULE_CINEMA_ROOT，或 rea-video prefs capsule_root $CC 设一次，之后不用再带 --capsule-root
-rea-video plan out/ref --model seedance-2.5                                      # 按 remake/intent.yaml 和模型出复刻方案（报告第二部分）并检查
-rea-video remake-plan out/ref/breakdown.json --capsule-root $CC                  # 方案里的生成单元 → 生成任务和交接文件（检查有错误时不出）
-rea-video remake-run out/ref/remake/jobs.json                                    # 转交 capsule-cinema 生成（会计费，可先 --dry-run）
-rea-video assemble out/ref/breakdown.json out/ref/remake/results.json            # 转交 capsule-cinema 拼回并验收；加 --overlays 把字幕和花字叠回换掉的镜头
-rea-video capsule-draft out/ref/breakdown.json --capsule-root $CC --capsule-name my_remake
+# 还没返回 JSON 时，用本窗口启动时打印的「任务目录」替换 $OUT，查看最后记录的步骤
+rea-video timing "$OUT"
+
+# 两位组员用同一视频、同一模型和相同选项分析后，对比各步耗时
+rea-video timing "A/timing.html" "B/timing.html"
+```
+
+并行步骤的时间会重叠，不能直接相加。命令之间的间隔可能包括智能体看图复核或等待用户操作。比较两台电脑时，先看是否一台首次下载模型、另一台用了缓存，再看模型请求和重试耗时。只有模型接口自身的 429 会计入模型限流，下载站错误另算。代理设置或超时不足以证明 VPN 慢。验证本地网络时只切换网络，验证 VPN 时只换线路，其他条件保持一致。
+
+整机 CPU 使用率按采样区间计算，内存和输出盘记录采样时的可用空间。主程序读写量包含非磁盘请求，不能当成磁盘速度。CPU 区间平均占用达到 90% 或可用内存、磁盘少于 1 GiB 会提示核对，提示不改变分析行为。近期活跃任务只统计同一父目录下自动编号且最近约 30 秒仍有未结束记录的任务。强制中断可能短暂计入，其他目录、设备或账号用量不可见。
+
+**组内排查只需分享 `timing.html`。** 计时数据保存在本机，包含 CPU、内存、是否配置代理、视频参数和部分视频内容的指纹，不记录画面、密钥、原始网址、完整路径或报错原文。请勿附上原片、整个输出目录、`.env` 或控制台记录。
+
+## 和 capsule-cinema 一起复刻
+
+`plan` 优先使用本次指定的复刻目标，其次用任务配置或 `prefs engine` 保存的目标。都没设置时只按 Seedance 2.5 格式编排提示词。分析和规划不会调用视频生成模型，方案中的调用次数是预计值。
+
+用户明确要求实际生成时，先试运行并说明费用。确认后才执行下方注释中的生成命令，取得结果后再拼接。
+
+```bash
+CC=~/code/github/capsule-cinema   # capsule-cinema 仓库；也可以设 CAPSULE_CINEMA_ROOT，或 rea-video prefs capsule_root "$CC" 设一次，之后不用再带 --capsule-root
+rea-video plan "$OUT"                                                           # 按目标格式出复刻方案并检查
+rea-video remake-plan "$OUT/breakdown.json" --capsule-root "$CC"                  # 方案里的生成单元 → 生成任务和交接文件（检查有错误时不出）
+rea-video remake-run "$OUT/remake/jobs.json" --capsule-root "$CC" --dry-run      # 预览任务
+# rea-video remake-run "$OUT/remake/jobs.json" --capsule-root "$CC"              # 确认后再生成，会计费
+# rea-video assemble "$OUT/breakdown.json" "$OUT/remake/results.json" --capsule-root "$CC"  # 转交 capsule-cinema 拼回并验收；加 --overlays 把字幕和花字叠回换掉的镜头
+rea-video capsule-draft "$OUT/breakdown.json" --capsule-root "$CC" --capsule-name my_remake
 ```
 
 - 静态图推拉和静帧：不调模型，本地用测得的缩放和平移参数精确重建。
@@ -102,8 +136,9 @@ rea-video capsule-draft out/ref/breakdown.json --capsule-root $CC --capsule-name
 
 | 命令 | 作用 |
 |---|---|
-| `decompose VIDEO [--vlm] [--no-ocr] [--ocr-lang zh\|en\|ja\|ko] [--lang zh\|en] [--no-packaging] [--max-vlm-shots N] [--no-asr] [--asr-lang auto\|bn] [--no-speakers] [--no-moments]` | 拆解，输出 breakdown.json、report.html/md、拆片包（`VIDEO.md` + `video/`）、storyboard.jpg、每镜首尾帧，`packaging/`（字幕 SRT、带样式的 ASS、包装时间轴、贴纸截图），以及 `sfx/`（每处音效从原片剪出的一小段，报告音效表里可直接试听）；`--lang en` 让结论、报告、`summary` 输出和 VLM 描述都用英文（默认中文；agent 按用户提问的语言选，`rea-video prefs lang en` 可设成默认；breakdown.json 里的 `*_zh` 字段名保留，内容跟报告语言走）；`--no-packaging` 跳过包装层（省约每分钟 30–50 秒）；`--ocr-lang en` 用英文识别模型读纯英文字幕，词间空格更准（约 8 MB，不认中文，中英混排保持默认）；`--ocr-lang ja` 用日文识别模型读字幕和花字（首次使用自动下载约 10 MB 到 `$REA_VIDEO_MODELS`，离线时可用 `$REA_OCR_REC_MODEL` 指向本地模型），`rea-video prefs ocr_lang ja` 可设成默认；`--ocr-lang ko` 同理用韩文识别模型（PP-OCRv5，约 14 MB），并关掉文字方向分类（它会把韩文行误判成倒置、读成乱码）；`--max-vlm-shots N` 是最多发给 VLM 的调用数（默认 60），镜头更多时先看最拿不准的，其余只靠确定性取证，`VLM:` 一行会写明送了多少个；装了可选的 `rea-video[asr]` 时会在人声干声上做本地语音识别，带时间的台词写进 `speech.lines` 和报告的脚本表（机器听写，未校对），`--no-asr` 跳过；台词是孟加拉语时加 `--asr-lang bn`，换用孟加拉语识别模型（SenseVoice 不认孟加拉语，会听成英/日/韩文；首次使用自动下载约 90 MB 到 `$REA_VIDEO_MODELS`），`rea-video prefs asr_lang bn` 可设成默认 |
-| `survey VIDEO [-o OUT_DIR] [--vlm] [--no-detail] [--workers N]` | 先看后拆：第一轮把全片排成一张小格总览图（只为找切点，格子小省 token；张数按剪辑快慢定，一半等距、一半放在画面变化多的地方），问每两格之间是同一画面、画面变化多、硬切、转场还是看不清；转场和看不清的地方下一轮放大逐帧再看（总览上已经够密的转场、相邻两帧之间的看不清不再放大，由画面变化曲线定）（转场按变化最大的帧抽，同一轮的任务可以并发，最多三轮）；切点定下来后每镜都上关键帧图（动作多的镜头出候选帧，短镜头几格），让 AI 挑出关键帧、标明是哪一种，并判断画面是怎么做出来的。每张图都填到模型不缩图的大小（约 1568 px / 1.15 MP），一张能放多少格就放多少。问答是 JEV 格式：`state` 放材料，问题带 `criteria`，答案只写选项和概率。结果写进 `survey/timeline.json`（切点、转场时长、每镜关键帧、镜头长度、画面变化曲线、每段底层画面判断），decompose 按它切镜，报告和拆片包的「节奏与关键帧」也来自它。没有 VLM 时由 agent 回答：命令输出要看的图和要写的答案文件，答完再跑同一条命令；`--vlm` 用配置的模型自动答；decompose 开了 VLM 时会自动先跑（`--no-survey` 跳过） |
+| `decompose VIDEO [-o OUT_DIR \| --out-root PARENT] [--vlm] [--no-ocr] [--ocr-lang zh\|en\|ja\|ko] [--lang zh\|en] [--no-packaging] [--max-vlm-shots N] [--no-asr] [--asr-lang auto\|bn] [--no-speakers] [--no-moments]` | 拆解，输出 breakdown.json、report.html/md、拆片包（`VIDEO.md` + `video/`）、storyboard.jpg、每镜首尾帧，`packaging/`（字幕 SRT、带样式的 ASS、包装时间轴、贴纸截图），以及 `sfx/`（每处音效从原片剪出的一小段，报告音效表里可直接试听）；`--lang en` 让结论、报告、`summary` 输出和 VLM 描述都用英文（默认中文；agent 按用户提问的语言选，`rea-video prefs lang en` 可设成默认；breakdown.json 里的 `*_zh` 字段名保留，内容跟报告语言走）；`--no-packaging` 跳过包装层（省约每分钟 30–50 秒）；`--ocr-lang en` 用英文识别模型读纯英文字幕，词间空格更准（约 8 MB，不认中文，中英混排保持默认）；`--ocr-lang ja` 用日文识别模型读字幕和花字（首次使用自动下载约 10 MB 到 `$REA_VIDEO_MODELS`，离线时可用 `$REA_OCR_REC_MODEL` 指向本地模型），`rea-video prefs ocr_lang ja` 可设成默认；`--ocr-lang ko` 同理用韩文识别模型（PP-OCRv5，约 14 MB），并关掉文字方向分类（它会把韩文行误判成倒置、读成乱码）；`--max-vlm-shots N` 是最多发给 VLM 的调用数（默认 60），镜头更多时先看最拿不准的，其余只靠确定性取证，`VLM:` 一行会写明送了多少个；装了可选的 `rea-video[asr]` 时会在人声干声上做本地语音识别，带时间的台词写进 `speech.lines` 和报告的脚本表（机器听写，未校对），`--no-asr` 跳过；台词是孟加拉语时加 `--asr-lang bn`，换用孟加拉语识别模型（SenseVoice 不认孟加拉语，会听成英/日/韩文；首次使用自动下载约 90 MB 到 `$REA_VIDEO_MODELS`），`rea-video prefs asr_lang bn` 可设成默认 |
+| `survey VIDEO [-o OUT_DIR \| --out-root PARENT] [--vlm] [--no-detail] [--workers N]` | 先看后拆：第一轮把全片排成一张小格总览图（只为找切点，格子小省 token；张数按剪辑快慢定，一半等距、一半放在画面变化多的地方），问每两格之间是同一画面、画面变化多、硬切、转场还是看不清；转场和看不清的地方下一轮放大逐帧再看（总览上已经够密的转场、相邻两帧之间的看不清不再放大，由画面变化曲线定）（转场按变化最大的帧抽，同一轮的任务可以并发，最多三轮）；切点定下来后每镜都上关键帧图（动作多的镜头出候选帧，短镜头几格），让 AI 挑出关键帧、标明是哪一种，并判断画面是怎么做出来的。每张图都填到模型不缩图的大小（约 1568 px / 1.15 MP），一张能放多少格就放多少。问答是 JEV 格式：`state` 放材料，问题带 `criteria`，答案只写选项和概率。结果写进 `survey/timeline.json`（切点、转场时长、每镜关键帧、镜头长度、画面变化曲线、每段底层画面判断），decompose 按它切镜，报告和拆片包的「节奏与关键帧」也来自它。没有 VLM 时由 agent 回答：命令输出要看的图和要写的答案文件，答完再跑同一条命令；`--vlm` 用配置的模型自动答；decompose 开了 VLM 时会自动先跑（`--no-survey` 跳过） |
+| `stems VIDEO [-o OUT_DIR \| --out-root PARENT]` | 单独分离音轨，新任务默认创建独立目录 |
 | `review OUT_DIR` | 给能看图的 agent 生成逐镜看图任务（review_tasks.json）和答案模板（review_answers.json） |
 | `moments OUT_DIR [--vlm] [--no-vlm] [--redo]` | 找特殊时刻：魔术的变化瞬间、剧情反转、高潮、穿帮。先给台词、画面上的字、整片小格总览和工具候选（有人惊呼、人声突然变大、快速动作后定住，只作提醒），定出有特殊时刻的段落和类型；再把每段排成大格逐帧图，挑出初始状态、手法 / 关键动作、变化瞬间和反应；变化落在两格之间时再逐帧看一次；最后把每个时刻讲成 3-6 步（关键一步、变化的逐帧区间、确定时的红圈位置、放大区域、看得到的 / 推测的 / 为什么没发现）。总览按画面变化抽帧（动得多的地方密，几乎一样的帧合并）。结果进报告「特殊时刻」一节和 `video/moments.md`，每个时刻导出：编号图解加逐帧过程（`M1.jpg`）、揭秘时刻慢放（`M1_slow_*.mp4`：只放变化那一段，每帧停 0.2 秒、带时间，关键一帧画圈停住）、揭秘短片（`M1_reveal_*.mp4`：原速 → 变化慢放放大 → 定格 → 反应）、带声音的原片段和关键帧原图（`moments/`）。没有 VLM 时由 agent 回答，答完再跑同一条命令；VLM 能收视频时会连声音一起附上片段；只有 `GEMINI_API_KEY` 时走 Gemini 自己的接口。decompose 开了 VLM 时会自动做（约多 3–5 次调用，`--no-moments` 跳过） |
 | `apply-review OUT_DIR [ANSWERS] [--by NAME] [--lang zh\|en]` | 把 agent 看图的答案和确定性结果融合，重写 breakdown.json 和报告；`--lang` 可以在这一步换报告语言（结论、证据和报告文字重新生成，VLM 已写好的描述和提示词保持原语言） |
@@ -112,6 +147,7 @@ rea-video capsule-draft out/ref/breakdown.json --capsule-root $CC --capsule-name
 | `memory [--export-labels YAML]` | 看记住了什么（偏好、常见纠正类型）；把纠正导出成评测样本 |
 | `probe VIDEO` | 只看元数据线索（拍摄设备、AIGC 隐式标识、C2PA、编辑器签名） |
 | `summary breakdown.json` | 紧凑打印结论，标出需要复核的低置信镜头 |
+| `timing OUT_DIR` 或 `timing A/timing.html B/timing.html` | 查看最新计时日志，或对比多份耗时报告 |
 | `videomd OUT_DIR` | 从 breakdown.json 重新生成拆片包（`VIDEO.md` + `video/`，给模型和下游程序读，格式见 [videomd.md](videomd.md)）；decompose 和 apply-review 会自动生成 |
 | `videomd OUT_DIR --check` | 校验目录是否符合拆片包规范，不合格时逐条列出问题 |
 | `pdf OUT_DIR` | 把 report.html 打印成 report.pdf（用本机的 Chrome / Chromium / Edge，`REA_CHROME` 可指定路径；正文的折叠内容展开，时间轴、逐镜取证这类查阅数据保持折叠） |
@@ -145,7 +181,7 @@ Ingest ─► Decompose ─► Video IR ─► Plan ─► Reconstruct ─► Ve
 | Remix | 未开始 |
 
 1. **Ingest（导入）**：probe、抽帧、分离音轨。
-2. **Decompose（拆解）**：确定性 CV 和 VLM 分工。CV 负责精确的时间和位置：切镜、OCR 轨迹、分割、相机运动、节拍、字级对齐；VLM 负责语义：镜头意图、表演、风格。
+2. **Decompose（拆解）**：本地工具测量切镜、文字轨迹、分割、相机运动、节拍和字级对齐。当前智能体或用户启用的 VLM 依据实际收到的素材判断镜头意图、表演和风格。
 3. **Video IR（源码）**：时间线 → 轨道 → 片段。每个片段标注渲染方式（`code` / `gen` / `footage` / `audio`），并附参数、证据和 unknowns。
 4. **Plan（路由）**：读取 [能力地图](../rea_video/capabilities/README.md)，把每个生成单元路由到原语和模型，输出 Shot Recipe，包含成本预估和需要用户确认的节点。
 5. **Reconstruct（重建）**：代码层用 Remotion 等渲染，生成层调用模型，音频层用 TTS、音乐、音效，最后合成。
