@@ -1,27 +1,38 @@
 {
   "name": "rea-video",
-  "version": "0.1.1",
-  "description": "senlin-video identifies how each shot was made, analyzes editing, sound and source footage, and creates a remake plan. It also finds reveals and highlights. 逐镜头拆解视频，分析剪辑、声音和素材，给出复刻方案。",
-  "author": { "name": "xiaokaikiss-cmd" },
+  "version": "0.1.2",
+  "description": "senlin-video · 从参考视频提取分镜、动作、运镜和声音，编排复刻提示词。Prepare shot lists, references and Seedance 2.5 prompts.",
+  "author": {
+    "name": "xiaokaikiss-cmd"
+  },
   "homepage": "https://github.com/xiaokaikiss-cmd/senlin-video",
   "repository": "https://github.com/xiaokaikiss-cmd/senlin-video",
   "license": "Apache-2.0",
-  "keywords": ["video", "forensics", "ai-video", "remake", "magic", "highlights"],
+  "keywords": [
+    "video",
+    "remake",
+    "storyboard",
+    "seedance"
+  ],
   "skills": "./skills/",
   "interface": {
     "displayName": "senlin-video",
-    "shortDescription": "See how a video was made and get a remake plan / 拆解视频怎么做的，给出复刻方案",
-    "longDescription": "Judges each shot (live action, AI-generated, 3D, code-rendered, screen capture and more), breaks down captions, sound and real footage, and writes a remake plan. For magic and story videos it also finds reveals, twists and mistakes, with frame-by-frame strips and slow motion. Needs the rea-video CLI (bash scripts/install_skill.sh). 逐镜头判断制作方式，拆字幕、声音和真实素材，给出复刻方案。需要本机装好 rea-video CLI。",
+    "shortDescription": "视频复刻与 Seedance 2.5 提示词 / Video remake prompts",
+    "longDescription": "复刻参考视频，可替换人物和商品。交付分镜、参考素材、提示词和耗时报告。Prepare a shot list, reference frames, prompts and a timing report. No video generation is submitted.",
     "developerName": "xiaokaikiss-cmd",
     "category": "Productivity",
-    "capabilities": ["Interactive", "Read", "Write"],
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
     "websiteURL": "https://github.com/xiaokaikiss-cmd/senlin-video",
     "logo": "./.codex-plugin/logo.png",
     "composerIcon": "./.codex-plugin/logo.png",
     "defaultPrompt": [
-      "Use senlin-video to break down how this video was made: ~/Movies/ref.mp4",
-      "用 senlin-video 拆解这条视频是怎么做的：~/Movies/ref.mp4",
-      "这条魔术视频是怎么变的？找出揭秘时刻：~/Movies/magic.mp4"
+      "用 senlin-video 复刻这条视频，输出 Seedance 2.5 提示词。",
+      "用 senlin-video 保留动作和运镜，替换为我提供的人物或商品。",
+      "Prepare a senlin-video remake plan and Seedance 2.5 prompts for my reference video."
     ]
   }
 }

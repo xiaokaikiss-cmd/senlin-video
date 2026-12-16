@@ -1,4 +1,4 @@
-<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
+<!-- Modified for senlin-video: updated remake workflow, installation, diagnostics, examples and branding. -->
 
 <div align="center">
 
@@ -7,9 +7,9 @@
   <img src="../docs/brand/logo-dark.svg" width="450" alt="senlin-video">
 </picture>
 
-Reverse Engineering für beliebige Videos.
+**Erstelle aus einem Referenzvideo eine Liste der Einstellungen und Prompts für das Remake.**
 
-Shot für Shot: gedreht, mit KI generiert oder programmiert? Und wie baut man es nach?
+Das Standardformat für Prompts ist **Seedance 2.5**. Die Planung startet keine Videogenerierung.
 
 Jede Analyse wird im Format **[VIDEO.md](https://videomd.github.io/videomd/)** geschrieben, einem offenen Format, das Agenten Ebene für Ebene lesen.
 
@@ -26,98 +26,51 @@ Jede Analyse wird im Format **[VIDEO.md](https://videomd.github.io/videomd/)** g
 
 ⭐ *Mit einem Stern hilfst du, dass mehr Leute senlin-video finden.*
 
-<img src="../docs/cases/demo.gif" width="440" alt="Links: TikTok-Original, mit dem Handy gedreht; rechts: KI-Remake von jemand anderem mit einem anderen Produkt">
+<img src="../docs/cases/demo.gif" width="440" alt="Kameraführung und Rhythmus bleiben gleich, das Produkt wechselt.">
 
-Links: eine TikTok-Werbung, mit dem Handy gedreht. Rechts: ein KI-Remake mit einem anderen Produkt. Laut senlin-video ist links alles echt gedreht – ein Set, zwei Kamerapositionen –, rechts alles KI: 8 Shots aus 3 Generierungen.
+Kameraführung und Rhythmus bleiben gleich, das Produkt wechselt.
 
 </div>
 
 ## Schnellstart
 
-senlin-video ist für KI-Agenten gemacht. Schreib in Claude Code, Codex oder einem anderen Agenten, der Befehle ausführen kann:
+Sende die folgende Anfrage mit deinem Dateipfad an OpenCode, Claude Code, Codex oder einen anderen Agenten, der Befehle ausführen kann.
 
 ```text
-Installiere https://github.com/xiaokaikiss-cmd/senlin-video und nimm dann dieses Video auseinander: /path/to/video.mp4
+Installiere bei Bedarf https://github.com/xiaokaikiss-cmd/senlin-video und erstelle Prompts für ein Remake von /path/to/video.mp4 mit denselben Bewegungen, Kamerafahrten und Schnitten. Liefere die Einstellungsübersicht und den Zeitbericht mit.
 ```
 
-Der Agent installiert die CLI, liest sich in den Ablauf ein und erledigt den Rest. Voraussetzung sind ffmpeg und Python 3.10+.
+Jede Aufgabe hat einen eigenen Ordner. `report.html` enthält die Einstellungen und Prompts, `timing.html` die Laufzeiten und erfassten Fehler. Der Agent kann `VIDEO.md` lesen. Fehlen Aktivitätsdaten des Agenten, sind die Zeitlücken gekennzeichnet.
 
-Die Analysen sind rundum erneuert. Jede liefert zwei Ergebnisse:
+## Installation und Prüfung
 
-- **Bericht** (`report.html` / PDF), für dich: leserfreundlicher und klarer aufgebaut, damit du leichter lernst und verstehst, wie das Video gemacht wurde und wie du es nachbaust.
-- **[VIDEO.md](https://videomd.github.io/videomd/)**, für deine KI: in Ebenen gegliedert, sodass die KI nur liest, was eine Frage braucht, und weniger Tokens verbraucht.
+Führe die Befehle mit Python 3.10+, FFmpeg und Bash im Repository aus. Unter Windows kannst du Git Bash verwenden.
 
-Optional kannst du ein Modell anbinden, das Video versteht – Gemini oder Doubao, beides geht: Gib dem Agenten einfach Endpoint und Key. Dann wird die Einstufung echt/KI/3D genauer, und zu jedem Shot gibt es einen rekonstruierten Prompt. Ohne Modell geht es auch; kann dein Agent Bilder sehen, schaut er sich die unsicheren Shots selbst an.
+```bash
+bash scripts/install_skill.sh
+rea-video doctor --skill-dir ./skills/rea-video
+```
 
-> Der Bericht kommt in der Sprache, in der du fragst (Chinesisch oder Englisch). Die Beispielberichte unten sind auf Englisch.
+Für ein Update einer Git-Kopie führe dort `git pull --ff-only` aus, wiederhole die Befehle und öffne eine neue Sitzung. Die Prüfung vergleicht die Versionen von Skill und Programm und meldet fehlende Abhängigkeiten und doppelte Kopien.
 
-## Was sich analysieren lässt
+[Manuelle Installation und Fehlerbehebung](../skills/rea-video/references/setup.md)
 
-| Videotyp | Beispiele | Was du bekommst |
-|---|---|---|
-| Realaufnahmen | Talking Head, Tabletop, Produktdemo aus der Hand, Vlog, Ladenbesuch | Sets und Kamerapositionen, Bildausschnitt, Kamerabewegungen, Licht (12 Setups mit Ausrüstungslisten), Color Grading |
-| KI-Video | Text/Bild-zu-Video, KI-Kurzserie, KI-Musikvideo | Belege, ein rekonstruierter Prompt pro Shot, wie sich die Shots auf Generierungen verteilen lassen und welches Modell passt |
-| Avatar | Porträt, das per Audio animiert wird; Lipsync | Welche Shots Avatar-Shots sind und welches Porträt und Audio du dafür brauchst |
-| 3D / Animation | Blender- / C4D-Erklärvideos, Produktanimation, 2D-Animation, Stop-Motion | Ob du besser mit einem Videomodell generierst oder per 3D-Code renderst |
-| Code / Vorlage | Kinetische Typografie, UI-Demos, Diagramme, Karten im Folienstil | Text, Layout und Animations-Timing – direkt als Remotion-Projekt nachbaubar |
-| Bildschirmaufnahme | Software-Tutorials, Web-Demos | Welche Teile echtes Material sind, das du selbst aufnehmen musst |
-| Gemischt / Schnitte | KI-Figuren + Code-UI + echte Bildschirmaufnahme; echtes Filmmaterial mit KI-Bearbeitung | Jeder Shot wird einzeln bewertet und danach auf der Original-Timeline wieder zusammengesetzt |
-
-Unabhängig davon, wie das Bild entstanden ist, schaut sich senlin-video bei jedem Video außerdem an:
-
-- Untertitel und Texteinblendungen: Start und Ende jeder Zeile (Export als SRT / ASS), dazu Farbe, Kontur und wie der Text reinkommt
-- Sticker, Emoji, Bild-in-Bild: wo sie sitzen und wie lange sie bleiben
-- Schnitt: wo geschnitten wird, in welchem Tempo und ob die Schnitte auf dem Beat liegen
-- Audio: echte oder KI-Stimme, KI- oder Stockmusik samt BPM, wo welcher Soundeffekt sitzt
-- Material, das du selbst beisteuern musst: Bildschirmaufnahmen, Screenshots, Produktfotos
+[Codex / OpenCode · agent-trace](../scripts/agent-trace.md)
 
 ## Beispiele
 
-Die Beispielvideos in `docs/cases/videos/` sind neu komprimiert, damit das Repo klein bleibt – dabei gehen die TikTok-/Douyin-Plattformtags verloren. Wenn du sie selbst durchlaufen lässt, kommt deshalb etwas anderes heraus als in den Berichten unten, vor allem ohne Vision-Modell. Zum Nachvollziehen nimm den Original-Download von der Plattform.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<a href="../docs/cases.md#2-混合片ai-人物对话--代码界面--真实录屏"><img src="../docs/cases/dual_role/thumb.jpg"></a><br>
-<b>Gemischter Clip</b> · 19 s · 10 Shots<br>
-KI-Figuren im Gespräch + per Code gebaute UI + 8 s echte Bildschirmaufnahme. Die 5 Dialog-Shots sind zwar durch UI-Segmente getrennt, spielen aber im selben Set – eine Generierung reicht für alle.<br>
-<a href="../docs/cases/videos/dual_role.mp4">Video</a> · <a href="../docs/cases/dual_role/report_en.md">Bericht</a>
-</td>
-<td width="50%" valign="top">
-<a href="../docs/cases.md#3-3d-科普片咸鸭蛋为什么会流油"><img src="../docs/cases/salted_egg/thumb.jpg"></a><br>
-<b>3D-Erklärvideo</b> · 67 s · 21 Shots<br>
-Komplett 3D, Sprecher per KI. Lässt sich mit 10 Videogenerierungen umsetzen – oder ein LLM schreibt Blender- / Three.js-Code.<br>
-<a href="../docs/cases/videos/salted_egg.mp4">Video</a> · <a href="../docs/cases/salted_egg/report_en.md">Bericht</a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<a href="../docs/cases.md#4-代码-ui-动效产品宣传片"><img src="../docs/cases/v10/thumb.jpg"></a><br>
-<b>Produktvideo</b> · 70 s · 12 Shots<br>
-83 % Motion Graphics aus Code, 12 % Bildschirmaufnahme. Ein Videomodell braucht es nicht, ein Remotion-Projekt reicht.<br>
-<a href="../docs/cases/videos/v10_oiioii_gen_coding_first.mp4">Video</a> · <a href="../docs/cases/v10/report_en.md">Bericht</a>
-</td>
-<td width="50%" valign="top">
-<a href="../docs/cases.md#5-ai-音乐-mv歌是-ai-写的还是曲库的"><img src="../docs/cases/qing_mv/thumb.jpg"></a><br>
-<b>KI-Musikvideo</b> · 165 s · 86 Shots<br>
-Erkennt richtig, dass der Song KI-generiert ist (er stammt aus Suno). Das Vision-Modell hielt einige Shots für „Realfilm-Drama“; der Agent fand falsche chinesische Schriftzeichen auf einer Schriftrolle und stufte die Shots als KI ein.<br>
-<a href="../docs/cases/videos/qing_mv.mp4">Video</a> · <a href="../docs/cases/qing_mv/report_en.md">Bericht</a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<a href="../docs/cases.md#6-实拍带货沉浸式开箱"><img src="../docs/cases/unboxing/thumb.jpg"></a><br>
-<b>Unboxing, real gedreht</b> · 72 s · 29 Shots<br>
-Komplett echt gedreht: Handy-Rig von oben, ein Teppich, eine Kameraposition, kein Voice-over, Raumton plus Stock-BGM. Nach dem Transcoding durch die Plattform hielt das Offline-Tool 35 % für KI; nach der Prüfung durch den Agenten waren es 97 % Realaufnahmen.<br>
-<a href="../docs/cases/videos/unboxing.mp4">Video</a> · <a href="../docs/cases/unboxing/report_en.md">Bericht</a>
-</td>
-</tr>
-</table>
+<p>
+<a href="../docs/cases/videos/dual_role.mp4"><img src="../docs/cases/dual_role/thumb.jpg" alt="Gemischter Clip" width="18%"></a>
+<a href="../docs/cases/videos/salted_egg.mp4"><img src="../docs/cases/salted_egg/thumb.jpg" alt="3D-Erklärvideo" width="18%"></a>
+<a href="../docs/cases/videos/v10_oiioii_gen_coding_first.mp4"><img src="../docs/cases/v10/thumb.jpg" alt="Produktvideo" width="18%"></a>
+<a href="../docs/cases/videos/qing_mv.mp4"><img src="../docs/cases/qing_mv/thumb.jpg" alt="Musikvideo" width="18%"></a>
+<a href="../docs/cases/videos/unboxing.mp4"><img src="../docs/cases/unboxing/thumb.jpg" alt="Unboxing" width="18%"></a>
+</p>
 
 ## Remakes
 
-Hat senlin-video ein Video zerlegt, baut das Remake-Rezept in [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) daraus eine neue Version: Kamera, Bewegung, Tempo und Übergänge bleiben wie im Original, getauscht wird nur, was du auswählst.
-Erzeugt wurden die Ergebnisse mit einem selbst gehosteten MiniMax H3: Der Original-Shot liefert die Bewegungsreferenz, Keyframes mit den getauschten Elementen (gpt-image-2) bestimmen den Look.
+Diese separat erstellten Beispiele zeigen, wie sich Motiv oder Umgebung austauschen lassen.
+
 Unten drei Remakes, die OiiOii in seinen WeChat-Artikeln gezeigt hat. Zu jedem haben wir zwei Versionen gebaut: eine mit demselben Tausch wie bei OiiOii und eine, in der zusätzlich Hauptfigur, Umgebung und Requisiten getauscht sind.
 Jedes GIF zeigt vier Versionen synchron: Original, OiiOii-Remake, unser Remake und die Version mit getauschten Elementen.
 
@@ -144,77 +97,11 @@ Gleicher Tausch: ein eigenes, neues Produkt; englischer Sticker → chinesische 
 
 Die HD-Vergleichsvideos laufen mit dem Originalton. Originale und OiiOii-Versionen stammen aus den Artikeln und sind nur zum Vergleich dabei.
 
-## Genauigkeit
-
-Wie zuverlässig senlin-video erkennt, wie ein Shot entstanden ist (gewichtet nach Shot-Länge):
-
-| | Tuning-Set (15) | Holdout (16) | Neu kodierte WeChat-Videos (10) |
-|---|---|---|---|
-| Nur Tools (offline, kostenlos) | 98.3% | 99.6% / 98.9% | 88.6% |
-| + Vision-Modell (Gemini) | — | 99.6% / 99.8% | 99.6% |
-| + visuelle Prüfung durch den Agenten | — | 99.6% / 99.8% | 100% |
-
-Die beiden Holdout-Werte gelten für holdout (9 Videos) bzw. holdout2 (7 Videos).
-
-Bei Originaldateien reichen meist schon die Tools. Von Plattformen heruntergeladene Videos sind neu komprimiert, dabei gehen die Rauschspuren verloren – um wieder über 99 % zu kommen, braucht es dann eine visuelle Prüfung.
-
-Echte Assets werden zu 97–99 % erkannt; bei neun von Hand annotierten Clips werden die Shot-Grenzen mit 95 % Recall und 94 % Precision gefunden. Zahlen und wie du sie reproduzierst: [eval/RESULTS.md](../eval/RESULTS.md).
-
-## Wie es funktioniert
-
-![senlin-video-Pipeline](../docs/flow/rea-flow_de.svg)
-
-1. Zerlegen: Video in Shots schneiden, Ton in Stimme, Musik und Effekte trennen.
-2. Belege sammeln: Frames vermessen (Frame-Takt, Sensorrauschen, ob sich das ganze Bild wie eine einzige Ebene verschiebt, AIGC-Tags in den Metadaten), Bilder anschauen (Hände, Text, Physik), hinhören (BPM, Tonart, Gesang oder Sprache).
-3. Entscheiden: Harte Belege wie AIGC-Tags und Frame-Takt zählen mehr als „sieht aus wie“. Widersprüche werden markiert, damit der Agent sie sich ansieht.
-4. Remake planen: Shots so bündeln, wie es das Ziel-Videomodell tatsächlich hergibt – maximale Cliplänge, Multi-Shot-Support, wie viele Referenzbilder es nimmt.
-
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=xiaokaikiss-cmd/senlin-video&type=Date)](https://star-history.com/#xiaokaikiss-cmd/senlin-video&Date)
 
 ## FAQ
-
-<details>
-<summary>Was ist der Unterschied zu Ein-Klick-Remake-Tools wie Hypit?</summary>
-
-[Hypit](https://github.com/hypit-ai/hypit) macht aus einem Referenzvideo ein neues: Der Agent liest Frame-Raster, um das Original zu verstehen, generiert Material mit den unterstützten Modellen (Seedance, PixVerse, MiniMax, Wan und andere) und rendert Untertitel und Motion Graphics in HTML.
-
-Wie das Original entstanden ist, spielt dabei keine Rolle. Eine Realfilm-Vorlage läuft durch dieselbe Pipeline; wie viele Kameras im Einsatz waren oder wie ausgeleuchtet wurde, erfährst du nicht. Welche KI-Videos es nachbauen kann, hängt von seinen Modellen ab: kein Kling, kein Veo, kein eigener Avatar- oder 3D-Weg und keine KI-Musik – die musst du selbst mitbringen. Stark ist es bei Talking-Head-, Podcast- und Interview-Videos nach Skript, schwächer bei musikgetriebenen Schnitten, Produkt-Motion-Graphics und filmischen Kurzfilmen.
-
-senlin-video rendert kein Video. Es klärt Shot für Shot, ob etwas gedreht, mit KI generiert oder in Code gebaut wurde, und liefert dazu jeweils einen Drehplan, Prompts oder einen Code-Ansatz. Wer schnell etwas Ähnliches haben will, ist mit Hypit schneller. Wer verstehen will, wie das Original gemacht ist, und es günstig nachbauen möchte, nimmt senlin-video. Die beiden vertragen sich gut.
-
-</details>
-
-<details>
-<summary>Brauche ich ein Modell, das Video versteht? Was kostet das?</summary>
-
-Nein. Der reine Tool-Modus läuft offline, kostet nichts und ist bei Originaldateien schon genau. Für neu komprimierte Downloads von Plattformen nimmst du ein videofähiges Modell dazu (Gemini oder Doubao, beides geht) oder einen Agenten, der Bilder sehen kann; bezahlt wird, was der jeweilige Dienst verlangt. Die automatische Videogenerierung (capsule-cinema) macht vorher einen kostenlosen Testlauf und ruft kostenpflichtige Modelle erst auf, wenn du bestätigst.
-
-</details>
-
-<details>
-<summary>Baut es das ganze Video automatisch nach?</summary>
-
-Teilweise. Mit installiertem [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) werden KI-Shots automatisch generiert und wieder an ihre Stelle in der Original-Timeline gesetzt. Realfilm-Shots drehst du selbst nach Drehplan, Code-Shots schreibt der Agent als Remotion-Projekt. Mehr dazu in [docs/replicate.md](../docs/replicate.md).
-
-</details>
-
-<details>
-<summary>Kann es ein Kurzdrama mit mehreren Folgen zerlegen?</summary>
-
-senlin-video arbeitet immer nur mit einem einzelnen Video.
-
-</details>
-
-<details>
-<summary>Was ist VIDEO.md, und warum schreibt senlin-video eine?</summary>
-
-Jeder Skill hat seine `SKILL.md`, jedes Video seine `VIDEO.md`. Es ist ein offenes Format für Videoanalysen, gemacht, damit ein Modell nur liest, was eine Frage braucht. Eine vollständige Analyse umfasst Hunderttausende Tokens; VIDEO.md ordnet sie in Ebenen: eine Karte mit einigen hundert Tokens, eine Übersicht mit Karte aller Dateien, eine Timeline mit einer Zeile pro Einstellung, dann eine Datei pro Einstellung. Jede Datei nennt ihre Größe, und was im Bild zu sehen ist, bleibt getrennt von dem, was die Werkzeuge ableiten.
-
-senlin-video schreibt in jeden Ausgabeordner eine (`out/ref/VIDEO.md`), und sein Agent-Skill liest sie statt der Rohdaten. Andere Agenten und Werkzeuge können sie lesen, ohne senlin-video zu kennen: `pip install videomd`, dann `videomd check out/ref`. Spezifikation und Leitfäden gibt es unter [videomd.github.io/videomd](https://videomd.github.io/videomd/).
-
-</details>
 
 <details>
 <summary>Kann ich einfach fremde Videos neu hochladen?</summary>
@@ -225,22 +112,14 @@ Nein. senlin-video ist dafür gedacht, Aufbau, Tempo und Technik eines Videos zu
 
 ## Dokumentation
 
-- [docs/what-it-detects.md](../docs/what-it-detects.md): alles, was erkannt wird (10 Bildtypen, Kamera, Licht, Grading, Audio)
-- [docs/replicate.md](../docs/replicate.md): nachbauen anhand des Berichts
-- [docs/cases.md](../docs/cases.md): die Fälle im Detail
-- [docs/decompose.md](../docs/decompose.md): Erkennungsregeln
-- [docs/cli.md](../docs/cli.md): CLI-Nutzung und capsule-cinema-Integration
-- [rea_video/capabilities/](../rea_video/capabilities/README.md): Fähigkeitstabellen für Video-, Bild- und Audiomodelle; danach werden die Modelle für den Remake-Plan ausgewählt
-- [eval/RESULTS.md](../eval/RESULTS.md): Evaluationsergebnisse
-
-Die Doku gibt es vorerst nur auf Chinesisch.
+[VIDEO.md](../docs/en/videomd.md) · [CLI](../docs/en/cli.md)
 
 ## Community
 
 Fragen, Analysen und Remake-Ideen gehören in die [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues).
 
-Du willst ein bestimmtes Video analysiert haben? Mach ein [Request-Issue](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) mit dem Link auf, dann veröffentlichen wir das Ergebnis als Fallbeispiel.
-
 ## Danksagung
 
 Inspiriert von [REA (Reverse Engineer Anything)](https://github.com/morluto/rea): vom Sichtbaren aus zurückverfolgen, wie es entstanden ist, jede Aussage mit Belegen untermauern und per Messung überprüfen.
+
+[Apache-2.0](../LICENSE) · [NOTICE](../NOTICE)

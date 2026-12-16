@@ -2,40 +2,36 @@
 
 # The VIDEO.md package
 
-Breaking down a video produces two things:
+Open `report.html` or `report.md` in the task folder to see the storyboard, remake plan and prompts. The **Timing and diagnostics** link at the top opens `timing.html` when available. If you move the task, keep the reports together with their referenced media.
 
-- **A report for people** (`report.html` / `report.pdf`): what the video is about, why it works, how it was made, and how to remake it.
-- **A package for models and programs** (`VIDEO.md` + `video/`): the same conclusions in a fixed format in one directory. Agents read it to answer questions, and downstream projects read it to create remake jobs.
-
-Every skill has a `SKILL.md`, and every video has a `VIDEO.md`. VIDEO.md is an open format. The spec, design notes, integration and generation guides, and validator live at [videomd/videomd](https://github.com/videomd/videomd), which is the source of truth. This page only covers what a senlin-video package contains.
+Agents and programs can read `VIDEO.md` and `video/` one topic at a time. The format specification, examples and validator are available at [videomd/videomd](https://github.com/videomd/videomd).
 
 ## Read it layer by layer
 
-1. **Card** (`VIDEO.md` front matter, a few hundred tokens): what the video is about, how it was made, and how certain that is.
-2. **Overview and map** (`VIDEO.md` body, about 1–2k tokens): verdict, story line, remake summary, uncertain points. The map has one file per line: `path | ~tokens | contents · when to read`.
-3. **Timeline** (`video/timeline.md`): one shot per line. Keys with `~` are inferred. Keys without it are visible in the picture or measured.
-4. **Shot files** (`video/shots/<id>.md`) and frames: open these only to verify a particular shot.
-
-For a 3-minute talking-head video, reading through the overview takes about 2k tokens and adding the timeline about 4k. The full data in `breakdown.json` is about 190k tokens.
+1. Read the **card** at the top of `VIDEO.md` to identify the video, its duration and shot count.
+2. Use the **overview and map** in the body to find the files you need. Each line of the map gives a path, token estimate, contents and purpose.
+3. For a shot-by-shot remake, read `video/timeline.md` and match the `remake` field to the generation units in `video/remake.md`. One unit may cover several shots.
+4. For details about one shot, open `video/shots/<id>.md` and the frames it references.
 
 ## What senlin-video puts in the package
 
 | File | Contents |
 |---|---|
-| `VIDEO.md` | The card has `made_mix` (production methods by share of duration), `confidence`, `readers` (tool / vision model / agent / human) and `source.sha256`. The body has the verdict, what it's about, story line, remake summary, real assets to obtain, uncertain points and the map |
-| `video/timeline.md` | `story` narrative role · `seen` picture · `act` performance · `camera` camera movement · `overlay` overlays · `made~` production method · `material~` material source · `remake` remake route · `flag` needs review |
-| `video/content.md` | Content and structure, story line, spoken lines |
-| `video/cast.md` | Characters, scenes, props |
-| `video/sound.md` | Voice, music, sound effects, beat and sources |
-| `video/rhythm.md` | Rhythm and key frames: cuts per minute, shot lengths, change curve (one digit per 0.5 seconds), time and length of cuts and transitions (each time with the source frame number @N; if survey checked it, what it cut to), and key frames per shot (time + kind: first frame, action start / landing, turn, element in or out, composition change, peak expression, mid-transition and so on) |
-| `video/moments.md` | Special moments (magic reveals, twists, climaxes, continuity errors), one per line: type, time of the change, the four key frames (initial state / method / change / reaction), what happened, and paths to the clip and reveal short. The next line has the explanation steps (* marks the key step) and what's visible / inferred / why viewers missed it. If moments haven't been searched yet, it says how to do it |
-| `video/look.md` | Shot size, camera, lighting, editing and gear for live-action shots (when there are any) |
+| `VIDEO.md` | Video overview, story line, remake summary and map. Includes `source.sha256` when the source file is readable |
+| `video/timeline.md` | One shot per line, with `story` narrative role, `seen` picture, `act` performance, `camera` movement, `transition`, `overlay` and `remake` unit when available |
+| `video/content.md` | Content, structure, story line, dialogue and delivery |
+| `video/cast.md` | Characters, scenes and props |
+| `video/sound.md` | Voice, music, effects, beats, mixing and transcription status |
+| `video/transcript.vtt` | Spoken lines and times when a valid transcript exists |
+| `video/rhythm.md` | Shot lengths, change curve, cuts, transitions, key frames and changes in action |
+| `video/look.md` | Shot sizes, framing, camera moves, lighting and grade |
 | `video/packaging.md` | Timing and style of subtitles, styled text, stickers and picture-in-picture |
-| `video/remake.md` | Remake plan: generation units, shooting schedule, code compositing, real assets to prepare, performance and emotion |
-| `video/shots/<id>.md` | Per shot: `inferred` (production method, probability, runner-up, who decided, whether it has real assets), `flags`, `keyframes` (time and kind), `frames`. The body has what's visible, inference and basis, and prompts |
-| `breakdown.json`, `shots/`, `stems/`, `sfx/`, `packaging/`, `frames/` (only with code-rendered shots), `storyboard.jpg`, `audio.png` | Full data and media files, all listed in the map |
+| `video/remake.md` | Steps, materials, acting, generation units and prompts. Planning uses the Seedance 2.5 prompt format by default and does not generate video |
+| `video/shots/<id>.md` | Timing, camera, transitions, key frames and frame file paths, followed by the picture, action and any shot prompts |
+| `breakdown.json`, `shots/`, `stems/`, `sfx/`, `packaging/`, `frames/`, `storyboard.jpg`, `audio.png` | Full data and media exported for this task |
+| `timing.html` | Timing and diagnostics for the same task, when available |
 
-Topic files with no content aren't generated.
+Empty topics are omitted. Readers should handle the optional provenance, production method and probability fields being absent in this version.
 
 ## Commands
 

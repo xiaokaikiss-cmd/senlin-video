@@ -34,6 +34,7 @@ LABELS = ["live_action", "ai_video", "avatar", "cg_3d", "code_render", "screen_c
 # labels the deterministic layer cannot score: decided by image readers only (see pipeline._vlm_gate)
 UNMEASURED = ("anim_2d", "stop_motion", "film_footage")
 LABEL_ZH = LangDict({
+    "scene": "动态画面",
     "live_action": "实拍",
     "ai_video": "AI 生成视频",
     "avatar": "数字人口播",
@@ -46,6 +47,7 @@ LABEL_ZH = LangDict({
     "stop_motion": "定格动画",
     "film_footage": "影视片段",
 }, en={
+    "scene": "moving scene",
     "live_action": "live action",
     "ai_video": "AI-generated video",
     "avatar": "AI avatar (talking head)",
@@ -193,7 +195,7 @@ def video_context(shots: list[dict], provenance: dict | None, fps: float | None)
 
 def deterministic(f: dict, overlay: dict | None = None, text: dict | None = None, faces: float = 0.0,
                   audio: dict | None = None, provenance: dict | None = None, fps: float | None = None,
-                  ctx: dict | None = None) -> tuple[dict[str, float], list[str], dict]:
+                  ctx: dict | None = None, *, layout_only: bool = False) -> tuple[dict[str, float], list[str], dict]:
     """Return (probabilities, evidence lines in Chinese, derived facts)."""
     ctx = ctx or {}
     ev: list[str] = []
@@ -334,6 +336,21 @@ def deterministic(f: dict, overlay: dict | None = None, text: dict | None = None
     facts["graphic_score"] = round(graphic, 3)
     facts["text_like"] = round(text_like, 3)
     facts["static_composite"] = round(rsb, 3)
+    if layout_only:
+        # Stop at motion, text and layout. The prompt workflow needs those
+        # for framing and overlays, but never needs a vote on AI vs camera.
+        if family == "frozen":
+            layout = "static_hold"
+        elif family == "planar":
+            layout = "still_motion"
+        elif ui_text > 0.5:
+            layout = "screen_capture"
+        elif graphic > 0.6:
+            layout = "code_render"
+        else:
+            layout = "scene"
+        facts["layout"] = layout
+        return {}, [], facts
     if graphic > 0.6:
         ev.append(T("纹理呈渲染特征：平坦色块 {flat:.0%}、95% 像素仅用 {pal} 种颜色、横竖直边 {axis:.0%}",
                     "Rendered texture: {flat:.0%} flat colour blocks, 95% of pixels use only {pal} colours, {axis:.0%} axis-aligned edges", flat=flat, pal=pal, axis=axis))
@@ -634,7 +651,7 @@ def overlay_layers(overlay: dict | None, text: dict | None, template: dict | Non
 
 # bases whose picture can carry printed words (packaging, signs, screens in the scene) that OCR also reads
 # (a still image is often a screenshot or a poster whose words are its content: left alone)
-SCENE_TEXT_BASES = ("live_action", "ai_video", "avatar", "cg_3d", "stop_motion")
+SCENE_TEXT_BASES = ("scene", "live_action", "ai_video", "avatar", "cg_3d", "stop_motion")
 SCENE_TEXT_DRIFT = 0.04  # the same words moved more than 4% of the frame: they sit on an object
 
 

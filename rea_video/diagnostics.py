@@ -130,6 +130,14 @@ def network_config():
             pass
 
 
+def monitor(out, **kwargs):
+    try:
+        from .network_watch import touch
+        touch(out, **kwargs)
+    except Exception:
+        LOG.debug("网络采样暂不可用")
+
+
 class _Run:
     def __init__(self, out, command):
         self.out = Path(out).expanduser().resolve()
@@ -141,6 +149,7 @@ class _Run:
         self.lock = threading.Lock()
         self.report_lock = threading.Lock()
         self.stopped = threading.Event()
+        self.watching = self.complete = False
         self.writer = None
         self.sequence = 0
         self.sampler = None
@@ -187,6 +196,8 @@ class _Run:
             with self.report_lock:
                 if self.stopped.is_set() or not self.writer:
                     return
+                if self.watching:
+                    monitor(self.out)
                 self.emit("pulse", **self.sample())
                 self.snapshot()
 
@@ -204,6 +215,8 @@ class _Run:
         failure = _error(exc) if exc is not None else {}
         if exc is not None:
             self.status = "interrupted" if isinstance(exc, KeyboardInterrupt) else "error"
+        if self.watching and (self.complete or self.status != "ok"):
+            monitor(self.out, finish=True)
         with self.report_lock:
             self.emit("finish", status=self.status, **failure, **self.sample())
             with self.lock:

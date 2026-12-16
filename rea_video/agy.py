@@ -5,7 +5,7 @@ actions come back as "fixed". `agy` opens the files itself (its read_file tool h
 a second), so the model really watches the clip, and it hears the clip's sound too (``hears_sound``): it writes down the
 lines, tells the voices apart and matches them to the mouth that moves.
 
-Turn it on with REA_VLM_VIDEO_READER=agy. REA_AGY_MODEL picks the model (default gemini-4-neon-low),
+Turn it on with REA_VLM_VIDEO_READER=agy. REA_AGY_MODEL optionally overrides the model selected in agy,
 REA_AGY_BIN the binary, REA_AGY_CONCURRENCY how many run at once (default 3), REA_AGY_TIMEOUT seconds per answer.
 """
 from __future__ import annotations
@@ -21,8 +21,6 @@ from pathlib import Path
 
 from .diagnostics import note, span
 from .util import LOG, _timed_slot
-
-DEFAULT_MODEL = "gemini-4-neon-low"
 
 
 class AgyError(RuntimeError):
@@ -47,7 +45,7 @@ class AgyClient:
         self.bin = binary()
         if not self.bin:
             raise AgyError("agy not found: install Antigravity's CLI or set REA_AGY_BIN")
-        self.model = os.getenv("REA_AGY_MODEL", "") or DEFAULT_MODEL
+        self.model = os.getenv("REA_AGY_MODEL", "").strip()
         self.timeout = float(os.getenv("REA_AGY_TIMEOUT", "") or 600)
         self._slots = threading.Semaphore(max(1, int(os.getenv("REA_AGY_CONCURRENCY", "") or 3)))
         self.cache_dir = cache_dir
@@ -55,7 +53,7 @@ class AgyClient:
             cache_dir.mkdir(parents=True, exist_ok=True)
 
     def describe(self) -> str:
-        return f"{self.model} @ agy"
+        return f"{self.model} @ agy" if self.model else "agy"
 
     def _key(self, prompt: str, media: list[tuple[Path, str]]) -> str:
         h = hashlib.sha1(json.dumps({"prompt": prompt, "reader": "agy", "model": self.model}, ensure_ascii=False).encode())
@@ -96,8 +94,9 @@ class AgyClient:
                 with _timed_slot("等待 agy 空闲名额", self._slots):
                     try:
                         with span("调用 agy", group="external", attempt=attempt + 1) as stats:
+                            selected = ["--model", self.model] if self.model else []
                             run = subprocess.run(
-                                [self.bin, "-p", ask, "--output-format", "json", "--model", self.model, "--sandbox",
+                                [self.bin, "-p", ask, "--output-format", "json", *selected, "--sandbox",
                                  "--print-timeout", f"{int(self.timeout)}s"],
                                 cwd=tmp, capture_output=True, text=True, timeout=self.timeout + 60,
                             )
@@ -123,7 +122,7 @@ class AgyClient:
                     last = f"agy answer was not JSON: {exc}"
                     LOG.warning("agy attempt %d: %s", attempt + 1, last[:200])
                     continue
-                out["_model"] = f"agy:{self.model}"
+                out["_model"] = f"agy:{self.model}" if self.model else "agy"
                 out["_seconds"] = envelope.get("duration_seconds")
                 if cached:
                     cached.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")

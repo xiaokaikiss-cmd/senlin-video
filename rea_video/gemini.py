@@ -22,7 +22,6 @@ from .media import duration_s
 from .util import LOG, _timed_response
 
 API = "https://generativelanguage.googleapis.com"
-DEFAULT_MODEL = "gemini-3.7-flash"
 INLINE_MAX = 14 * 1024 * 1024  # base64 adds 33%: 14 MB raw -> ~18.7 MB body, under Gemini's 20 MB inline limit
 CLIP_FPS = ((30.0, 10.0), (120.0, 4.0))  # (clips up to s, frames a second); longer: Gemini's default (1)
 
@@ -32,7 +31,7 @@ def api_key() -> str:
 
 
 def configured() -> bool:
-    return bool(api_key())
+    return bool(api_key().strip() and os.getenv("REA_GEMINI_MODEL", "").strip())
 
 
 class GeminiError(RuntimeError):
@@ -49,7 +48,9 @@ class GeminiClient:
         self.key = key or api_key()
         if not self.key:
             raise GeminiError("GEMINI_API_KEY is not set")
-        self.model = model or os.getenv("REA_GEMINI_MODEL", "") or DEFAULT_MODEL
+        self.model = (model or os.getenv("REA_GEMINI_MODEL", "")).strip()
+        if not self.model:
+            raise GeminiError("Set REA_GEMINI_MODEL to the model you selected for this task")
         self.timeout = timeout
         self.models = [self.model]
 

@@ -24,7 +24,7 @@ from ..i18n import T
 
 # shots whose picture is photographic enough for per-shot framing / colour analysis (used internally by generation prompts,
 # and surfaced as shooting setups when the user explicitly asks for `mode: shoot`).
-PHOTOGRAPHIC = ("live_action", "avatar", "ai_video", "cg_3d", "stop_motion", "film_footage")
+PHOTOGRAPHIC = ("scene", "live_action", "avatar", "ai_video", "cg_3d", "stop_motion", "film_footage")
 # shots actually filmed by a camera / creator: only videos with these (or explicit `mode: shoot`) get camera / lighting / gear reports.
 OWN_FILMED = ("live_action", "stop_motion")
 FILMED = OWN_FILMED

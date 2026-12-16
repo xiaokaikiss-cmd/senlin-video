@@ -131,21 +131,15 @@ def _effort_from_env() -> str:
     return effort
 
 
-SETUP_HINT = ("建议配置 VLM：设置 GEMINI_API_KEY 直接用 Gemini；用其他多模态模型（GPT-4o、豆包、Qwen-VL 等）时，"
-              "设置 REA_VLM_BASE_URL、REA_VLM_API_KEY、REA_VLM_MODEL。配好后加 --vlm 重跑")
-SETUP_HINT_EN = ("configure a VLM: set GEMINI_API_KEY to use Gemini directly; for another multimodal model (GPT-4o, Doubao, Qwen-VL...), "
-                 "set REA_VLM_BASE_URL, REA_VLM_API_KEY and REA_VLM_MODEL. Then rerun with --vlm")
-
-
 def vlm_note(info: dict, review: dict | None = None) -> str:
     """One line for reports / summaries: did the VLM (or an agent's review) actually contribute, and what to do if not."""
-    from .i18n import T, semi
+    from .i18n import T
 
     base = _vlm_note(info)
     if review and review.get("shots"):
-        seen = T("由 {by} 看图复核 {n}/{of} 个镜头，已并入结论", "{by} reviewed {n}/{of} shots by eye; merged into the verdict",
+        seen = T("由 {by} 看图复核 {n}/{of} 个镜头，已并入分镜", "{by} reviewed {n}/{of} shots for the storyboard",
                  by=review.get("by", "agent"), n=review["shots"], of=review.get("of", "?"))
-        return seen if (info.get("status") or "off") == "off" else f"{base.split(semi())[0]}{semi()}{seen}"
+        return seen if (info.get("status") or "off") == "off" else f"{base} · {seen}"
     return base
 
 
@@ -155,25 +149,25 @@ def _vlm_note(info: dict) -> str:
     status = info.get("status") or ("ok" if info.get("used") else "off")
     asked, total = info.get("asked_shots", 0), info.get("total_shots", 0)
     # more shots than the call cap: the rest never went to the VLM, which "active" alone would hide
-    capped = T("；只送了 {a}/{n} 个镜头，其余只靠确定性取证（--max-vlm-shots 可调）",
-               "; only {a}/{n} shots were sent, the rest rely on deterministic forensics (raise --max-vlm-shots)", a=asked, n=total) if 0 < asked < total else ""
+    capped = T("。只送了 {a}/{n} 个镜头，其余保留本地分析（--max-vlm-shots 可调）",
+               ". Sent {a}/{n} shots. The others retain local measurements (adjust --max-vlm-shots).", a=asked, n=total) if 0 < asked < total else ""
     if status == "ok":
-        return T("VLM 已生效（{m}）", "VLM active ({m})", m=info.get("model", "")) + capped
+        return T("外接 VLM 已生效（{m}）", "External VLM active ({m})", m=info.get("model", "")) + capped
     if status == "partial":
-        return T("VLM 部分生效（{m}：{ok}/{asked} 个镜头有结果，整片分析{w}）；失败的镜头只靠确定性取证",
-                 "VLM partly active ({m}: {ok}/{asked} shots answered, whole-video pass {w}); failed shots rely on deterministic forensics only",
+        return T("外接 VLM 部分生效（{m}，{ok}/{asked} 个镜头有结果，整片分析{w}）。失败的镜头保留本地分析",
+                 "Partial external VLM results ({m}, {ok}/{asked} shots answered, whole-video pass {w}). Other shots retain local measurements",
                  m=info.get("model", ""), ok=info.get("ok_shots", 0), asked=info.get("asked_shots", 0),
-                 w=(T("有", "succeeded") if info.get("whole_ok") else T("失败", "failed"))) + capped
-    limited = T("实拍/AI/3D 的区分只靠像素统计，可信度有限", "live action / AI / 3D are told apart from pixel statistics only, so confidence is limited")
+                 w=(T("成功", "succeeded") if info.get("whole_ok") else T("未取得结果", "unavailable"))) + capped
     if status == "failed":
         err = (info.get("errors") or [""])[0]
-        return T("VLM 已请求但全部调用失败（{m}：{e}），本次等同未开 VLM；{l}。可稍后重试或换模型",
-                 "VLM requested but every call failed ({m}: {e}), so this run is the same as no VLM; {l}. Retry later or switch models",
-                 m=info.get("model", ""), e=err[:80], l=limited)
+        return T("外接 VLM 请求全部失败（{m}，{e}）。已保留本地分析。",
+                 "All external VLM requests failed ({m}, {e}). Local measurements were retained.",
+                 m=info.get("model", ""), e=err[:80])
     if status == "not_configured":
-        return T("VLM 已请求但没找到配置，本次未开 VLM；{l}。{h}", "VLM requested but no configuration found, so this run had no VLM; {l}. {h}", l=limited, h=T(SETUP_HINT, SETUP_HINT_EN))
-    return T("未开 VLM；{l}。能看图的 agent：运行 rea-video review 逐镜看图并 apply-review 并入；否则{h}",
-             "No VLM; {l}. An agent that can see images: run rea-video review, look at each shot and merge with apply-review; otherwise {h}", l=limited, h=T(SETUP_HINT, SETUP_HINT_EN))
+        return T("未找到外接 VLM 配置。可由当前智能体看图复核。",
+                 "External VLM configuration unavailable. The current agent can review the shot images if supported.")
+    return T("未开外接 VLM。当前智能体能看图时，用 rea-video review 复核分镜并用 apply-review 并入。",
+             "External VLM off. If the current agent can see images, use rea-video review followed by apply-review.")
 
 
 def _data_uri(path: Path, mime: str) -> str:
@@ -395,58 +389,24 @@ class VLMClient:
         raise RuntimeError(f"all VLM models failed: {last}")
 
 
-SHOT_PROMPT = """你是视频制作逆向工程专家。判断这个镜头的「底层画面」是用什么方式制作的，并给出可复刻的描述。
-只依据你在画面里看到的证据；不确定时如实给出概率分布。
-
-底层画面类别（label_probs 的 key，概率和为 1）：
-- live_action：真实摄像机/手机实拍（真实人物与环境、真实光影与物理、传感器噪声、手持抖动、对焦呼吸、运动模糊自然）
-- ai_video：AI 生成视频（文生/图生/参考生视频）。常见破绽：物体或手指形变、纹理"沸腾"闪烁、物理不合理、文字乱码、背景人物畸形、过于完美的光线与皮肤、动作缓慢漂浮、镜头结尾定格
-- avatar：数字人口播（一张人像被音频驱动说话，嘴型驱动、头部轻微摆动、身体几乎不动）
-- cg_3d：传统 3D 渲染（Blender/C4D/UE），几何干净、材质规则、光影一致、运动精确无形变
-- code_render：代码/模板渲染的画面（MG 动效、文字排版、UI、图表、PPT 式卡片、渐变/毛玻璃/霓虹辉光背景、分形和着色器生成的色场，以及暗底上的粒子/点云/线框数据可视化：Remotion/HTML/Canvas、Three.js、Manim、AE Plexus/Trapcode 这类按参数生成的图形）
-- screen_capture：屏幕录制或网页/应用截图（真实界面元素、光标、滚动）
-- still_motion：一张静态图片做推拉摇移（Ken Burns），画面内部无独立运动
-- static_hold：静帧定格（图片或卡片停留不动）
-- anim_2d：2D 动画（手绘逐帧、Live2D、AE/Spine 角色动画、扁平插画风动画）：线条和平涂色块、角色有骨骼或逐帧动作，常见"一拍二"（每两帧才变一次）
-- stop_motion：定格动画（黏土、毛毡、纸偶、乐高等实物逐帧拍摄）：真实材质和灯光、动作一顿一顿、帧间轻微闪烁、指纹和纹理细节
-- film_footage：剪进来的已有影视作品画面（电影、电视剧、网剧、竖屏短剧的片段，影视解说、混剪、名场面合集常见）：认得出的演员或剧集、专业剧组的布光和多机位、大量群演和成套布景、片头片尾字幕、台标或平台水印、嵌在黑边里的宽画幅
-
-如果画面是实拍或写实画面，再拆「怎么拍、怎么打光」（aspects 里各项），纯图形/文字/界面画面这些字段写"不适用"。
-
-另外判断画面里有没有「引入的真实素材」：实拍片段、真实照片、商品实拍图、品牌 Logo、网页/App 截图或录屏。
-请在 embedded_assets 里逐个列出。注意两种情况不同：画面本身由 AI 生成 / 3D 建模 / 实拍时，里面出现的商品、Logo、人物
-只是复刻要准备的参考（照样列出，系统会归为「参考素材」）；只有贴进版式里的录屏、截图、照片、视频片段才是真实像素。
-
-注意区分：卡通/3D 风格的 AI 视频（形变、闪烁、不精确）与真正的 3D 渲染（几何稳定、精确）；
-AI 生成的写实视频与实拍（看手、文字、背景细节、物理）；AI 生成的动画风视频（形变、线条游移）与真正的 2D 动画（线条稳定、按帧精确）；
-AI 仿定格风格（材质在帧间漂移）与真正的定格动画（同一实物、光照不变、只有逐帧位移）；
-影视片段（剪自已有的电影/电视剧/短剧：live_action 只用于视频作者或客户自己拍的画面）与 AI 短剧（脸过于完美且千人一面、手和文字出错、群演和背景稀少、物体形变）；"影视效果""剧情需要"这类免责声明在 AI 短剧解说里也常见，不能单独作为影视片段的证据；
-暗底发光粒子拼成的器官、人体、地球、分子等科普画面是代码渲染（粒子系统），不是 3D 实体模型，也不是 AI 视频或实拍：亮部由成千上万个点或细线组成、没有连续的明暗表面，常配 HUD 式章节牌和引线标注。
-代码绘制的画面没有材质纹理：大面积平滑渐变、纯色块、辉光、毛玻璃卡片、CSS 3D 翻转卡片都是代码渲染，不是 3D 渲染（3D 渲染有布料/木纹/金属等材质、有投影和物体间的光影关系）；分形缩放、plasma 之类彩虹色场是着色器生成，不是实拍或 AI 视频。
-
-实拍（或定格）画面如果被 AI 二次加工过，在 ai_edits 里逐个列出：换脸、对口型/改台词、整段风格化重绘、AI 换装、抠像换背景/绿幕、
-加删换物体、美颜瘦脸。依据要写看得到的破绽（脸部边缘、嘴型和下巴不跟、头发与背景交界、光线不一致）。没有就写 []。
+SHOT_PROMPT = """你是视频复刻专家。根据看到的画面给出这个镜头的复刻描述和提示词。
+写实画面还要在 aspects 补充构图、机位和打光。纯图形、文字和界面画面中不适用的字段写"不适用"。
+把画面中复刻要用的素材列在 embedded_assets，如商品、Logo、人物、截图、照片或视频片段，写清内容和位置。
 
 <<PERFORMANCE>>
 
-确定性分析给出的参考信号（可能有误，以画面为准）：
+本地测得的运动线索仅供参考，以画面为准。
 {hints}
 
 只返回 JSON，不要任何其他文字：
 {{
-  "label_probs": {{"live_action": 0, "ai_video": 0, "avatar": 0, "cg_3d": 0, "code_render": 0, "screen_capture": 0, "still_motion": 0, "static_hold": 0, "anim_2d": 0, "stop_motion": 0, "film_footage": 0}},
-  "image_source": "ai_image|photo|graphic|screenshot|unknown",
-  "evidence": ["具体可见证据，尽量指明位置/时间"],
-  "generator_guess": "可能的生成模型或工具（如 Seedance/Kling/Veo/Hailuo/Blender/Remotion/剪映 模板），无法判断写 unknown",
   "description": "镜头内容：主体、动作、场景、景别、运镜、光线；代码渲染画面写清图形元素是什么（粒子/渐变/图表/卡片/文字/矢量图形）、拼成什么形状、颜色、怎么动（进场方式、流向、变形、镜头推/环绕）、文字和数字组件在哪",
   "shot_size": "特写|近景|中景|全景|远景",
   "camera_move": "固定|推|拉|摇|移|跟|环绕|手持（参考 hints 里的实测 camera_traj 与 net_zoom_pct；camera_traj 只是线索：人物前后移动、手持晃动和漏检的切镜都会让它误报，和画面对不上时以画面为准）",
   "style": "四维画风与质感关键词：①渲染介质（严格区分：无描边 3D CG 光追硬表面/次表面渲染、真机实拍光学、2.5D 厚涂插画、2D 线稿平涂，严禁把无描边 3D CG 泛化写成二次元插画）②材质微观肌理（如皮肤毛孔、织物经纬、拉丝/磨损金属、水体植被颗粒）③光影反差（如高反差暗调逆光、柔光漫射、硬朗轮廓光）④镜头光学特征（如前景失焦遮挡、大光圈散景光斑 Bokeh、高光辉光溢出 Bloom）",
   "overlay_text": ["后期叠加在画面上的文字（字幕/标题），不含场景里的实物文字"],
   "aspects": <<SHOT_ASPECTS>>,
-  "material_origin": "real|ai_generated|rendered|mixed（画面主要来自真实素材 / AI 生成 / 制作方渲染 / 混合）",
-  "embedded_assets": [{{"kind": "real_footage|photo|screenshot|screen_recording|product_photo|logo|ai_image", "description": "是什么、在画面哪里", "is_real_material": true}}],
-  "ai_edits": [{{"kind": "face_swap|lip_sync|restyle|outfit_swap|bg_replace|object_edit|beautify", "evidence": "看到的破绽"}}],
+  "embedded_assets": [{{"kind": "real_footage|photo|screenshot|screen_recording|product_photo|logo|ai_image", "description": "是什么、在画面哪里"}}],
   "performance": {{"who": "", "emotion": "", "intensity": "low|mid|high", "face": "", "body": "", "arc": [], "voice": "", "key": false, "move": "", "movers": 0, "full_body": null, "backdrop": "", "en": ""}},
   "replication": {{
     "image_prompt": "复刻首帧的中文图像提示词：写清景别、机位俯仰、主体在画面中的位置与朝向，以及四维质感（渲染介质、材质微观肌理、光影反差、前景虚化/散景 Bokeh/辉光 Bloom；无描边 3D CG 须写明无黑色描边线稿），具体可执行；有人物时写首帧自然神态",
@@ -465,14 +425,14 @@ SILENT_NOTE = "\n这一段没检测到人声，片段不带声音：performance.
 
 TAKE_NOTE = """
 这段片子是同一机位、同一条素材剪成的 {n} 段（跳剪），后面几段从片段开头后 {cuts} 秒开始。
-制作方式、拍法和素材（label_probs、aspects、embedded_assets 等）对整段给一次即可；
+整段共用的画面特征和素材（aspects、embedded_assets 等）写一次即可。
 另外加一个 segments 数组，按顺序给每一段的内容，共 {n} 项：
 "segments": [{{"description": "这一段的主体、动作和结束状态", "replication": {{"video_prompt": "复刻这一段的中文视频提示词", "video_prompt_en": "same in English", "motion_prompt": "首帧模式纯动态中文提示词", "motion_prompt_en": "motion-only in English"}}}}]
 """
 
 
 def take_results(raw: dict, n: int) -> list[dict]:
-    """Split one answer about a jump-cut take into per-piece answers: the shared verdict, with each piece's own
+    """Split one answer about a jump-cut take into per-piece answers: the shared visual details, with each piece's own
     description and video prompt when the model gave one per piece."""
     segs = raw.pop("segments", None)
     segs = segs if isinstance(segs, list) and len(segs) == n else [None] * n
@@ -489,12 +449,10 @@ def take_results(raw: dict, n: int) -> list[dict]:
     return out
 
 
-WHOLE_PROMPT = """你是短视频拆解专家。完整观看并**仔细收听**这条视频，拆解它的结构、文案、声音与整体制作方式。
+WHOLE_PROMPT = """你是短视频拆解专家。完整观看并**仔细收听**这条视频，拆解它的结构、文案、声音与整体视觉风格。
 声音要拆到可以复刻：旁白是真人还是 TTS、音色；人声从哪来：画面里的人开口说、口型对得上、带着现场的空间感和环境声，是拍的时候同期录的（on_camera）；
 画面里看不到说话的人、或人在画面里但嘴没在动 / 口型对不上，是后期另配的旁白或口播（voice_over）；两种都有写 both；没人说话写 none。每句台词也标 on_screen：说这句时画面里能看到这个人开口说。
-背景音乐的风格/情绪/节奏/是否 AI 生成或知名歌曲；
-判断音乐来源时结合视频形式：AI 音乐 MV（整片一首歌、歌词唱的就是画面内容）大概率是 AI 生成的歌；普通视频的垫底配乐大概率是现成曲库；
-能认出歌名就写出来；lyrics_match_content 表示歌词是否在唱这条视频的具体内容/角色/商品。
+写清背景音乐的风格、情绪和节奏。能认出歌名就写出来；lyrics_match_content 表示歌词是否在唱这条视频的具体内容/角色/商品。
 每一个音效出现的时间点、类型，以及它对应画面上的什么事件。
 剪辑包装要拆全：字幕之外的花字、标题、章节牌、标签（含跟着物体走的标注）逐个列出时间、样式和动画；
 后期贴上去的表情包、GIF 动图、emoji、贴纸、画中画小窗、箭头圈注逐个列出出现/消失时间和位置（画面本身的内容不算）。
@@ -515,7 +473,7 @@ WHOLE_PROMPT = """你是短视频拆解专家。完整观看并**仔细收听**�
                             "delivery": "这句的语气、语速、音量、停顿（压低声音 / 带笑 / 急促 / 叹气）；和上一句一样就留空"}}]}},
   "music": {{"present": true, "segments": [{{"start": 0.0, "end": 10.0}}], "style": "风格", "genre": "流派", "mood": "情绪",
             "instruments": ["主要乐器"], "bpm_estimate": 0, "has_vocals": false,
-            "source_guess": "ai_generated|stock_library|popular_song|original|unknown", "song_guess": "若是知名歌曲写歌名，否则空",
+            "song_guess": "若是知名歌曲写歌名，否则空",
             "lyrics_excerpt": "若有人声演唱，摘几句歌词", "lyrics_match_content": false,
             "ending": "natural_end|fade_out|hard_cut",
             "beat_synced_cuts": false}},
@@ -535,12 +493,11 @@ WHOLE_PROMPT = """你是短视频拆解专家。完整观看并**仔细收听**�
   "scenes": [{{"id": "S1", "where": "地点 / 环境", "when": "白天|夜晚|室内|不明", "look": "布景、色调、光线", "shots": [1, 2]}}],
   "props": [{{"name": "道具 / 商品 / Logo / 文件", "note": "出现在哪、起什么作用", "shots": [1]}}],
   "aspects": <<VIDEO_ASPECTS>>,
-  "overall_production": "整体制作方式判断（实拍/AI生成/代码渲染/混合）与理由",
   "warnings": []
 }}"""
 
 
-from .aspects import prompt_block as _aspect_block  # noqa: E402
+from .aspects import REGISTRY as _ASPECTS, prompt_block as _aspect_block  # noqa: E402
 from .narrative import ROLE_GUIDE as _ROLE_GUIDE, ROLES as _ROLES  # noqa: E402
 
 WHOLE_PROMPT = WHOLE_PROMPT.replace("<<NARRATIVE_ROLES>>", _ROLE_GUIDE).replace("<<NARRATIVE_ENUM>>", "|".join(_ROLES))
@@ -548,7 +505,9 @@ WHOLE_PROMPT = WHOLE_PROMPT.replace("<<NARRATIVE_ROLES>>", _ROLE_GUIDE).replace(
 from .performance import GUIDE as _PERF_GUIDE  # noqa: E402
 
 SHOT_PROMPT = SHOT_PROMPT.replace("<<SHOT_ASPECTS>>", _aspect_block(video=False)).replace("<<PERFORMANCE>>", _PERF_GUIDE.replace("{", "{{").replace("}", "}}"))
-WHOLE_PROMPT = WHOLE_PROMPT.replace("<<VIDEO_ASPECTS>>", _aspect_block(video=True))
+# Keep the registered camera, lighting, grading and editing questions, without gear speculation.
+_video_fields = {a.key: {f.key: f.question for f in a.video_fields if f.key != "gear_guess"} for a in _ASPECTS if a.video_fields}
+WHOLE_PROMPT = WHOLE_PROMPT.replace("<<VIDEO_ASPECTS>>", json.dumps(_video_fields, ensure_ascii=False).replace("{", "{{").replace("}", "}}"))
 
 # An image-only reader (REA_VLM_MEDIA=frames, or "both" after the clip failed) gets one frame sheet per shot in the
 # whole-video pass, evenly sampled above this many, and is told so: sent a clip, it refuses it or answers "no video".
@@ -561,14 +520,11 @@ WHOLE_FRAMES_NOTE = ("\n\n这次没有附视频和音频：附上的是按时间
 WHOLE_SOUND_KEYS = ("narration", "music", "sfx", "ambience", "mix")
 
 
-def shot_hints(features: dict, facts: dict, det_top: str, det_prob: float) -> str:
-    keys = ["noise_sigma", "temporal_noise", "flat_ratio", "palette95", "dup_ratio", "camera", "camera_traj",
-            "net_zoom_pct", "parallax_score", "kenburns_score", "local_motion_ratio", "pose_change", "motion_regime"]
-    parts = [f"{k}={features.get(k):.3g}" if isinstance(features.get(k), float) else f"{k}={features.get(k)}"
-             for k in keys if features.get(k) is not None or k in ("noise_sigma", "camera", "dup_ratio")]
-    parts.append(f"temporal_family={facts.get('temporal_family')}, pulldown={facts.get('pulldown')}, graphic_score={facts.get('graphic_score')}, fine_dark={facts.get('fine_dark')}, vector_fill={facts.get('vector_fill')}")
-    parts.append(f"确定性初判={det_top} ({det_prob:.0%})")
-    return "; ".join(parts)
+def shot_hints(features: dict, facts: dict | None = None, det_top: str = "", det_prob: float = 0.0) -> str:
+    """Keep the legacy signature for callers, but only supply motion cues to the image reader."""
+    keys = ("camera", "camera_traj", "net_zoom_pct", "parallax_score", "kenburns_score", "local_motion_ratio", "pose_change", "motion_regime")
+    return ", ".join(f"{k}={features[k]:.3g}" if isinstance(features[k], float) else f"{k}={features[k]}"
+                     for k in keys if features.get(k) is not None)
 
 
 def _sec(v) -> float | None:
@@ -642,14 +598,16 @@ def normalize_shot_result(raw: dict) -> dict:
         raw["evidence"] = [ev] if ev.strip() else []
     elif not isinstance(ev, list):
         raw["evidence"] = []
+    # Old replies may contain source probabilities. A new description carries no votes.
     clean = {}
-    for k in LABELS:
-        try:
-            clean[k] = max(0.0, float(probs.get(k, 0.0)))
-        except (TypeError, ValueError):
-            clean[k] = 0.0
-    total = sum(clean.values()) or 1.0
-    raw["label_probs"] = {k: v / total for k, v in clean.items()}
+    if probs:
+        for k in LABELS:
+            try:
+                clean[k] = max(0.0, float(probs.get(k, 0.0)))
+            except (TypeError, ValueError):
+                clean[k] = 0.0
+    total = sum(clean.values())
+    raw["label_probs"] = {k: v / total for k, v in clean.items()} if total else {}
     # the answer is cached, so a wrong type here would break the report on every later run, not only this one
     for k in _SHOT_TEXT:
         if k in raw and not isinstance(raw[k], str):
@@ -657,6 +615,9 @@ def normalize_shot_result(raw: dict) -> dict:
     for k in ("embedded_assets", "ai_edits", "segments"):
         if k in raw:
             raw[k] = [e for e in raw[k] if isinstance(e, dict)] if isinstance(raw[k], list) else []
+    for asset in raw.get("embedded_assets", []):
+        # material_summary consumes the legacy marker, as it does for a manual review.
+        asset.setdefault("is_real_material", asset.get("kind") != "ai_image")
     if "overlay_text" in raw:
         v = raw["overlay_text"]
         raw["overlay_text"] = [_text(e) for e in (v if isinstance(v, list) else [v]) if e not in (None, "", [], {})]
@@ -691,7 +652,7 @@ def prompt_lang_note() -> str:
     from .i18n import lang
 
     if lang() == "en":
-        return ("\n\nWrite every free-text value (evidence, description, style, summary, copy, prompts, aspects answers) in English. "
+        return ("\n\nWrite every free-text value (description, style, summary, copy, prompts, aspects answers) in English. "
                 "Keep enum values exactly as listed. `image_prompt` and `video_prompt` in English; `video_prompt_en` may repeat it.")
     return ""
 
@@ -714,7 +675,7 @@ def _video_reader(cache_dir: Path | None):
         return ClaudeClient(cache_dir)
     if name == "gemini":
         if not gemini.configured():
-            raise ValueError("REA_VLM_VIDEO_READER=gemini needs GEMINI_API_KEY (or GOOGLE_API_KEY)")
+            raise ValueError("REA_VLM_VIDEO_READER=gemini needs REA_GEMINI_MODEL and GEMINI_API_KEY (or GOOGLE_API_KEY)")
         return gemini.GeminiClient()
     raise ValueError(f"REA_VLM_VIDEO_READER must be agy, claude or gemini, got {name!r}")
 

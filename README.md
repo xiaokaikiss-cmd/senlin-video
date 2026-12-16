@@ -1,4 +1,4 @@
-<!-- Modified for senlin-video: updated branding, installation links and community information, and removed promotions. -->
+<!-- Modified for senlin-video: updated remake workflow, installation, diagnostics, examples and branding. -->
 
 <div align="center">
 
@@ -7,9 +7,9 @@
   <img src="docs/brand/logo-dark.svg" width="450" alt="senlin-video">
 </picture>
 
-Reverse-engineer any video.
+**Turn a reference video into a shot list and remake prompts.**
 
-Shot by shot: was it filmed, AI-generated or coded, and how to remake it.
+The default prompt format is **Seedance 2.5**. Planning never submits a video generation job.
 
 Every breakdown is written in **[VIDEO.md](https://videomd.github.io/videomd/)**, an open format that agents read layer by layer.
 
@@ -26,23 +26,40 @@ Every breakdown is written in **[VIDEO.md](https://videomd.github.io/videomd/)**
 
 ⭐ *Help more people find senlin-video. Star this repo!*
 
-<img src="docs/cases/demo.gif" width="440" alt="Left: TikTok original shot on a phone; right: someone's AI remake with a different product">
+<img src="docs/cases/demo.gif" width="440" alt="Product replacement in a reference clip">
 
-Left: a TikTok ad shot on a phone. Right: an AI remake with another product. senlin-video's verdict: the left is all live footage, one set and two camera positions; the right is all AI, 8 shots across 3 generations.
+Keep the camera movement and rhythm. Change the product.
 
 </div>
 
 ## Quick start
 
-senlin-video is built for AI agents. In Claude Code, Codex or any agent that can run commands, say:
+Send the following to a command-capable agent such as Codex, OpenCode or Claude Code. Replace the example file path with your own.
 
 ```text
-Install https://github.com/xiaokaikiss-cmd/senlin-video, then break down this video: /path/to/video.mp4
+Install https://github.com/xiaokaikiss-cmd/senlin-video if needed. Prepare remake prompts for /path/to/video.mp4, keeping the action, camera movement and cuts. Include the shot report and timing report.
 ```
 
-The agent installs the CLI, learns the workflow and runs the whole thing. You need ffmpeg and Python 3.10+.
+Each task gets its own folder. Open `report.html` for the shot list and prompts, and `timing.html` for the steps, elapsed time and any recorded errors. The agent can read `VIDEO.md`. If the agent’s own activity is unavailable, the report marks the gap as unobserved.
 
-You can also install senlin-video as a plugin. The plugin ID, skill name and CLI command remain `rea-video` so existing workflows keep working.
+For a slow or failed job, open the timing report in that job’s folder. It contains a hardware summary and a partial video fingerprint. Share only that file with your team.
+
+## Installation and checks
+
+Run these commands from the repository directory with Python 3.10+, FFmpeg and Bash. On Windows you can use Git Bash.
+
+```bash
+bash scripts/install_skill.sh
+rea-video doctor --skill-dir ./skills/rea-video
+```
+
+To update an existing Git checkout, run `git pull --ff-only` there and repeat the commands above. Restart the agent session. The check compares the selected skill with the program version and flags missing dependencies and duplicate copies.
+
+[Manual installation and troubleshooting](skills/rea-video/references/setup.md)
+
+Analysis can collect connection timings for the local gateway, proxy and configured service. See [optional Codex and OpenCode logging](scripts/agent-trace.md) for model requests and tool timings.
+
+You can also use a plugin. The plugin ID, skill name and command remain `rea-video` for compatibility. The local program must also be installed.
 
 ```bash
 # Codex
@@ -57,97 +74,21 @@ claude plugin install rea-video@senlin-video
 npx skills add xiaokaikiss-cmd/senlin-video -g -a antigravity -y
 ```
 
-`.agents/plugins/marketplace.json` is the agent-agnostic marketplace entry. The agent still installs the CLI the first time it runs a breakdown.
-
-Breakdowns are fully upgraded. Each one gives you two outputs:
-
-- **Report** (`report.html` / PDF), for you: more reader-friendly, with a clearer structure, easier to learn from and to understand how the video was made and how to remake it.
-- **[VIDEO.md](https://videomd.github.io/videomd/)**, for your AI: layered, so the AI reads only what a question needs and uses fewer tokens.
-
-You can also hook up a video-capable model (Gemini or Doubao both work) by giving the agent its endpoint and key. That makes the live/AI/3D calls more accurate and adds a reverse-engineered prompt for every shot. It works fine without one; if your agent can see images, it checks the uncertain shots itself.
-
-> Reports are written in whichever language you ask in (Chinese or English). The example reports below are in English.
-
-## Updates
-
-- **2026-11-21**: Clearer report layout. Added support for MiniMax H3 and model-specific remake plans.
-- **2026-11-19**: Magic videos: finds the reveal of each trick, frame by frame with a slow-motion clip. Highlights (twists, climaxes, goofs) when you ask for them.
-- **2026-11-17**: Better timing of cuts and moves.
-- **2026-11-15**: Remake plans are made for the model you choose. The report is split into a breakdown part and a remake part.
-- **2026-11-11**: VIDEO.md breakdown package, rewritten report, sound effects separated on their own track.
-
-## What it can break down
-
-| Video type | Examples | What you get |
-|---|---|---|
-| Live footage | Talking-head, tabletop, handheld product demo, vlog, store visit | Setups and camera positions, framing, camera moves, lighting (12 setups with gear lists), color grade |
-| AI video | Text/image-to-video, AI short drama, AI music video | Evidence, a reverse-engineered prompt per shot, how to batch into generations and which model to use |
-| Avatar | A portrait driven by audio, lip-sync | Which shots are avatar shots, what portrait and audio you need |
-| 3D / animation | Blender / C4D explainers, product animation, 2D animation, stop-motion | Whether to generate with a video model or render from 3D code |
-| Code / template | Kinetic type, UI demos, charts, slide-style cards | Text, layout and motion timing, ready to rebuild as a Remotion project |
-| Screen recording | Software tutorials, web demos | Which parts are real material you'll need to record yourself |
-| Mixed / edits | AI characters + code UI + real screen capture; live footage with AI edits | Each shot judged separately, then reassembled on the original timeline |
-
-Besides how the visuals were made, every breakdown also covers:
-
-- Captions and styled text: start and end of each line (exports to SRT / ASS), plus color, outline and how the text comes in
-- Stickers, emoji, picture-in-picture: where they sit and how long they stay
-- Editing: where the cuts are, how fast, whether they hit the beat
-- Audio: human or AI voice, AI or library music and its BPM, where each sound effect lands
-- Material you'll need to supply yourself: screen recordings, screenshots, product photos
-
-For magic videos it also finds the reveal of each trick: when and how the object changes, laid out frame by frame and zoomed in, plus a slow-motion clip. Ask for highlights and it pulls out twists, climaxes and goofs too.
-
 ## Examples
 
-The sample videos in `docs/cases/videos/` are re-compressed to keep the repo small, which strips the TikTok / Douyin platform tags. So if you run them yourself, you'll get different results from the reports below, especially without a vision model. To reproduce them, use the original downloads from the platform.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<a href="docs/cases.md#2-混合片ai-人物对话--代码界面--真实录屏"><img src="docs/cases/dual_role/thumb.jpg"></a><br>
-<b>Mixed-media clip</b> · 19 s · 10 shots<br>
-AI characters talking + code-built UI + 8 s of real screen recording. The 5 dialogue shots are broken up by UI segments but share one set, so a single generation covers all of them.<br>
-<a href="docs/cases/videos/dual_role.mp4">Video</a> · <a href="docs/cases/dual_role/report_en.md">Report</a>
-</td>
-<td width="50%" valign="top">
-<a href="docs/cases.md#3-3d-科普片咸鸭蛋为什么会流油"><img src="docs/cases/salted_egg/thumb.jpg"></a><br>
-<b>3D explainer</b> · 67 s · 21 shots<br>
-All 3D, AI narration. You can do it in 10 video generations, or have an LLM write Blender / Three.js code.<br>
-<a href="docs/cases/videos/salted_egg.mp4">Video</a> · <a href="docs/cases/salted_egg/report_en.md">Report</a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<a href="docs/cases.md#4-代码-ui-动效产品宣传片"><img src="docs/cases/v10/thumb.jpg"></a><br>
-<b>Product promo</b> · 70 s · 12 shots<br>
-83% code-driven motion graphics, 12% screen recording. No video model needed; one Remotion project does it.<br>
-<a href="docs/cases/videos/v10_oiioii_gen_coding_first.mp4">Video</a> · <a href="docs/cases/v10/report_en.md">Report</a>
-</td>
-<td width="50%" valign="top">
-<a href="docs/cases.md#5-ai-音乐-mv歌是-ai-写的还是曲库的"><img src="docs/cases/qing_mv/thumb.jpg"></a><br>
-<b>AI music video</b> · 165 s · 86 shots<br>
-Correctly flags the song as AI-generated (it was made with Suno). The vision model called some shots "live-action drama"; the agent spotted fake Chinese characters on a scroll and ruled them AI.<br>
-<a href="docs/cases/videos/qing_mv.mp4">Video</a> · <a href="docs/cases/qing_mv/report_en.md">Report</a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<a href="docs/cases.md#6-实拍带货沉浸式开箱"><img src="docs/cases/unboxing/thumb.jpg"></a><br>
-<b>Live-action unboxing</b> · 72 s · 29 shots<br>
-All real footage: an overhead phone rig, one rug, one camera position, no voice-over, room sound plus library BGM. After platform transcoding, the offline tools called 35% of it AI; after agent review it came out 97% live-action.<br>
-<a href="docs/cases/videos/unboxing.mp4">Video</a> · <a href="docs/cases/unboxing/report_en.md">Report</a>
-</td>
-</tr>
-</table>
+<p>
+<a href="docs/cases/videos/dual_role.mp4"><img src="docs/cases/dual_role/thumb.jpg" alt="Mixed-media clip" width="18%"></a>
+<a href="docs/cases/videos/salted_egg.mp4"><img src="docs/cases/salted_egg/thumb.jpg" alt="3D explainer" width="18%"></a>
+<a href="docs/cases/videos/v10_oiioii_gen_coding_first.mp4"><img src="docs/cases/v10/thumb.jpg" alt="Product promo" width="18%"></a>
+<a href="docs/cases/videos/qing_mv.mp4"><img src="docs/cases/qing_mv/thumb.jpg" alt="Music video" width="18%"></a>
+<a href="docs/cases/videos/unboxing.mp4"><img src="docs/cases/unboxing/thumb.jpg" alt="Product unboxing" width="18%"></a>
+</p>
 
 ## Remakes
 
-After senlin-video breaks a video down, the remake recipe in [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) generates a new version that keeps the original's camera, motion, pacing and transitions and swaps only the elements you pick.
-These were made with a self-hosted MiniMax H3, using the original shot as the motion reference and keyframes with the swapped elements (gpt-image-2) for the look.
-Remake plans use your chosen prompt format or saved preference. When neither is set, they use the Seedance 2.5 format. Planning alone never submits a video generation job.
-Below are three remakes OiiOii showed in its WeChat articles. We made two versions of each: one with the same swap as OiiOii, and one that also swaps the subject, setting and props.
-Each GIF plays four versions in sync: the original, OiiOii's remake, our remake and the element-swap version.
+These archived comparisons illustrate how to change the subject or setting. They were rendered separately.
+
+Each GIF shows the original clip alongside OiiOii’s remake from its WeChat articles, a matching remake and a variation with a new subject, setting or props.
 
 <table>
 <tr><td>
@@ -172,77 +113,11 @@ Same swap: an original new product, English sticker → Chinese caption. Element
 
 The HD comparison videos use the original audio. The originals and OiiOii versions come from the articles and are shown for comparison only.
 
-## Accuracy
-
-Accuracy of the how-it-was-made call, weighted by shot duration:
-
-| | Tuning set (15) | Holdout (16) | Re-encoded WeChat videos (10) |
-|---|---|---|---|
-| Tools only (offline, free) | 98.3% | 99.6% / 98.9% | 88.6% |
-| + vision model (Gemini) | — | 99.6% / 99.8% | 99.6% |
-| + agent visual review | — | 99.6% / 99.8% | 100% |
-
-The Holdout column shows two numbers: holdout (9 videos) and holdout2 (7 videos).
-
-On original files, the tools alone are usually enough. Videos downloaded from platforms have been recompressed, which wipes out the noise evidence, so you need a visual check to get back above 99%.
-
-Real-asset detection is 97–99%; on nine hand-labelled clips, shot boundaries reach 95% recall and 94% precision. Numbers and how to reproduce them: [eval/RESULTS.md](eval/RESULTS.md).
-
-## How it works
-
-![senlin-video pipeline](docs/flow/rea-flow_en.svg)
-
-1. Split: cut the video into shots and split the audio into voice, music and effects.
-2. Gather evidence: measure (frame cadence, sensor noise, whether the whole image moves as one flat plane, AIGC tags in the metadata), look (hands, text, physics) and listen (BPM, key, singing vs speech).
-3. Decide: hard evidence like AIGC tags and frame cadence beats "looks like". Conflicts get flagged for the agent to check visually.
-4. Plan the remake: batch shots according to what the target video model can actually do, such as max clip length, multi-shot support and how many reference images it takes.
-
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=xiaokaikiss-cmd/senlin-video&type=Date)](https://star-history.com/#xiaokaikiss-cmd/senlin-video&Date)
 
 ## FAQ
-
-<details>
-<summary>How is this different from one-click remake tools like Hypit?</summary>
-
-[Hypit](https://github.com/hypit-ai/hypit) takes a reference video and makes a new one: the agent reads frame grids to understand the original, generates footage with the models it supports (Seedance, PixVerse, MiniMax, Wan and others), and renders captions and motion graphics in HTML.
-
-It doesn't ask how the original was made. A live-action source goes through the same pipeline; it won't tell you how many cameras were used or how it was lit. What AI video it can match depends on the models it supports: no Kling or Veo, no dedicated avatar or 3D path, and no AI music (you bring your own). It's strongest on talking-head, podcast and interview videos that follow a script, and weaker on music-driven edits, product motion graphics and cinematic shorts.
-
-senlin-video doesn't render a video. It works out shot by shot whether something was filmed, AI-generated or built in code, then gives a shooting plan, prompts or a code approach for each. For a quick lookalike, Hypit is faster. To understand how the original was made and remake it cheaply, use senlin-video. They work fine together.
-
-</details>
-
-<details>
-<summary>Do I need a video-capable model? What does it cost?</summary>
-
-No. Tools-only mode is offline and free, and already accurate on original files. For recompressed platform downloads, add a video-capable model (Gemini or Doubao both work) or use an agent that can see images; you pay whatever that service charges. Automatic video generation (capsule-cinema) does a free dry run first and only calls paid models after you confirm.
-
-</details>
-
-<details>
-<summary>Can it remake the whole video automatically?</summary>
-
-Partly. With [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) installed, AI shots are generated and placed back on the original timeline automatically. You film the live shots from the shooting plan, and the agent writes the code shots as a Remotion project. See [docs/replicate.md](docs/replicate.md).
-
-</details>
-
-<details>
-<summary>Can it break down a multi-episode short drama?</summary>
-
-senlin-video works on one video at a time.
-
-</details>
-
-<details>
-<summary>What is VIDEO.md, and why does senlin-video write one?</summary>
-
-Every skill has a `SKILL.md`; every video gets a `VIDEO.md`. It is an open format for video breakdowns, made so that models read only what a question needs. A full breakdown runs to hundreds of thousands of tokens; VIDEO.md lays it out in levels: a card of a few hundred tokens, an overview and map, a timeline with one line per shot, then one file per shot. Every file states its size, and what is seen on screen is kept apart from what the tools infer.
-
-senlin-video writes one into every output folder (`out/ref/VIDEO.md`), and its agent skill reads it instead of the raw data. Other agents and tools can read it without knowing senlin-video: `pip install videomd`, then `videomd check out/ref`. The spec and guides are at [videomd.github.io/videomd](https://videomd.github.io/videomd/).
-
-</details>
 
 <details>
 <summary>Can I just repost someone else's video?</summary>
@@ -253,26 +128,18 @@ No. senlin-video is for learning a video's structure, pacing and techniques, the
 
 ## Docs
 
-- [docs/en/workflow.md](docs/en/workflow.md): the full path in English, from install to remake plan
-- [docs/en/what-it-detects.md](docs/en/what-it-detects.md): everything it detects (10 visual types, camera, lighting, grade, audio)
-- [docs/en/replicate.md](docs/en/replicate.md): how to remake from the report
-- [docs/en/cases.md](docs/en/cases.md): details on each example
-- [docs/en/decompose.md](docs/en/decompose.md): detection rules
-- [docs/en/cli.md](docs/en/cli.md): CLI usage and capsule-cinema integration
-- [docs/en/videomd.md](docs/en/videomd.md): VIDEO.md, the standard breakdown package that agents and downstream tools read (open format: [videomd/videomd](https://github.com/videomd/videomd))
-- [rea_video/capabilities/](rea_video/capabilities/README.md): capability tables for video / image / audio models, used to pick models for the remake plan
-- [eval/RESULTS.md](eval/RESULTS.md): eval results
+[VIDEO.md](docs/en/videomd.md) · [CLI](docs/en/cli.md)
 
-Run `rea-video prefs lang en` for English reports, CLI help and messages. The capability tables, eval results and agent skill are in Chinese.
+Run `rea-video prefs lang en` for English reports, CLI help and messages.
 
 ## Community
 
 Questions, breakdowns and remake ideas: [GitHub Issues](https://github.com/xiaokaikiss-cmd/senlin-video/issues).
-
-Want a video broken down? Open a [request issue](https://github.com/xiaokaikiss-cmd/senlin-video/issues/new?template=request_breakdown.yml) with the link and we'll publish the result as a case.
 
 ## Credits
 
 Inspired by [REA (Reverse Engineer Anything)](https://github.com/morluto/rea): work back from what you see to how it was made, back every claim with evidence, and verify by measuring.
 
 Sound separation uses [UVR MDX-Net](https://github.com/TRvlvr/model_repo) for voice and music, and [BandIt v2](https://github.com/kwatcharasupat/bandit-v2) (Watcharasupat, Wu and Orife; weights CC BY-SA 4.0) for sound effects. Both models are downloaded on first use and are not part of this repo.
+
+[Apache-2.0](LICENSE) · [NOTICE](NOTICE)

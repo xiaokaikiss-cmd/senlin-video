@@ -1,197 +1,151 @@
-<!-- Installation and repository links updated for senlin-video. -->
+<!-- senlin-video 0.1.2 · Revised the remake workflow, installation checks and timing diagnostics. -->
+# senlin-video CLI reference
 
-# CLI reference
+Give the agent a video and ask, “Prepare Seedance 2.5 prompts for the entire clip. Keep the actions, dialogue and camera moves.” It follows the [remake workflow](../../skills/rea-video/SKILL.md) and runs the local CLI. The project is called senlin-video. The command and skill directory keep the name `rea-video` for compatibility.
 
-You usually don't need to type these commands: give an agent the repo and a video, and it calls them as described in [SKILL.md](../../skills/rea-video/SKILL.md). This page is for people who want to run the tool themselves or see what the agent is doing. For a guided path, start with [workflow.md](workflow.md).
+New tasks cover every shot by default, including live footage, screen recordings and stills. Several shots can share one prompt. **Your agent and its configured model perform the analysis. Seedance 2.5 specifies the prompt format. This workflow submits no video generation jobs.**
 
-## Install
+## Install and check the active copy
 
-senlin-video keeps the `rea-video` command, skill name and plugin ID so existing scripts keep working.
+Use Python 3.10 or newer, FFmpeg and ffprobe. Installation downloads dependencies. Audio and text recognition may download models on first use. Network access, permissions and Python version can affect installation.
 
-Requires Python ≥ 3.10 and ffmpeg (macOS: `brew install ffmpeg`; Ubuntu: `apt install ffmpeg`).
+Skip the first two lines if you already have the repository open. Run the installer from its root. Git Bash works on Windows.
 
 ```bash
-git clone https://github.com/xiaokaikiss-cmd/senlin-video.git && cd senlin-video
-pip install -e ".[ocr]"          # numpy / opencv / pillow / pyyaml / onnxruntime + optional OCR
-rea-video --help
-bash scripts/install_skill.sh    # optional: installs the CLI and links the skill into the agent directories you have (~/.claude, ~/.codex, ~/.agents, ~/.gemini; ~/.claude if none exist)
+git clone https://github.com/xiaokaikiss-cmd/senlin-video.git
+cd senlin-video
+bash scripts/install_skill.sh
+rea-video --version
+rea-video doctor --skill-dir "./skills/rea-video" --json
 ```
 
-If you install `[ocr]` by hand, the OCR dependency also installs `opencv-python`, which competes with senlin-video's `opencv-python-headless` for the same `cv2` directory. Run this once afterwards (`install_skill.sh` does it for you):
-`pip uninstall -y opencv-python && pip install --force-reinstall --no-deps "opencv-python-headless>=4.8,<5"`
+The last line checks the repository copy. **To diagnose a particular window, pass the actual directory containing the SKILL.md that window read.** Without a path, `rea-video doctor` can list copies it finds but cannot tell which one the client loaded. Reopen the agent after updating the plugin or skill. The CLI and skill can be installed separately. Check any duplicates before changing them.
 
-Claude Code can also install the skill as a plugin. The CLI still needs `pip install`, and the skill checks for it first:
-
-```text
-/plugin marketplace add xiaokaikiss-cmd/senlin-video
-/plugin install rea-video@senlin-video
-```
-
-The first decompose downloads the audio separation models to `~/.cache/rea-video/models`: about 67 MB for vocals and music, and about 149 MB for sound effects. A 30-second video takes about a minute without a VLM.
-
-Once the skill is installed, tell Claude Code, Codex or zcode something like "break down xxx.mp4 and tell me whether it's AI-made". The agent follows [SKILL.md](../../skills/rea-video/SKILL.md): check memory, decompose, review the frames, deliver from the template.
+- Read `ready` for basic availability and `issues` for details. The check installs nothing and downloads no models. A ready installation may still lack optional OCR, transcription or speech segmentation files.
+- If the command is missing, run `python -m rea_video.doctor` from the repository to inspect the source environment. To install manually into the active Python environment, run `python -m pip install -e ".[ocr,asr]"`. If optional packages fail, start with `python -m pip install -e .`.
+- See [installation and troubleshooting](../../skills/rea-video/references/setup.md) for PowerShell, macOS and Linux instructions, skill links, updates and offline speech models. Recheck the installed `rea-video` command when finished.
 
 ## Quick start
 
-Reports are in Chinese by default. Add `--lang en` to `decompose`, or run `rea-video prefs lang en` once.
+Run these steps in sequence, leaving time for the agent to inspect the images, listen to audio and write prompts. Start with `rea-video memory` to check saved preferences. Use `rea-video COMMAND --help` for command options.
 
-**Each task gets its own directory.** Start `decompose`, `survey` or `stems` without `-o` to create `out/YYYYMMDD_HHMMSS_video-name_random-id/`. Add `--out-root "My analyses"` to choose a parent folder and keep tasks separate. Use `-o` for scripts that need an exact directory or to resume a task. Never share an `-o` directory between tasks in different windows.
+### 1. Start a task and inspect the preview
 
-Use the current agent with the video, frames, audio or text it can process. You can start without choosing another provider. If no audio reaches the agent, cite any transcript or signal measurements and leave tone of voice unconfirmed. Use an external VLM only when explicitly enabled and configured.
-
-Choose one of the first three options. The first JSON result includes the task ID (`task_id`), the absolute path to the new directory (`out`) and the timing report path (`timing`). Replace `$OUT` below with that task's `out` path, keeping the quotes. Use it for retries and follow-up commands. Don't pick a directory by modification time.
+An agent that can view images starts with this command.
 
 ```bash
-# 1. Local analysis only
-rea-video decompose "ref.mp4" --no-vlm
-
-# 2. Run the survey automatically with the external VLM you enabled
-rea-video decompose "ref.mp4" --vlm
-#    Uses your configured GEMINI_API_KEY or REA_VLM_BASE_URL, REA_VLM_API_KEY and REA_VLM_MODEL.
-#    Settings can also live in a file: rea-video --env-file "path/to/.env" decompose "ref.mp4" --vlm
-#    If every VLM call fails the run continues. The report and the "VLM:" line in `rea-video summary` say that all calls failed and the result is the same as no VLM.
-
-# 3. Have an agent review images. Save the out path from the first survey.
 rea-video survey "ref.mp4" --no-vlm
-#    After answering each round, repeat with -o until status is done.
+```
+
+Omit `-o` when starting a new task with `survey`, `decompose` or `stems`. The default folder is `out/date_time_video-name_random-id/`. Choose a different parent with `--out-root "parent folder"`. Save the returned `task_id`, `out` and `timing`. In the examples, replace `$OUT` with **the full out path returned in this window** and keep the quotes. Use it throughout the task. Each window needs its own folder, even with identical input names. Choosing the most recent directory could mix tasks.
+
+While `status` is `waiting`, inspect `images` between the two `trace` calls. Follow `tasks` and write the answers to the files listed in `waiting`. Repeat until `done`.
+
+```bash
+rea-video trace "$OUT" start survey
+# Inspect this round's images and save answers
+rea-video trace "$OUT" stop survey
 rea-video survey "ref.mp4" --no-vlm -o "$OUT"
-rea-video decompose "ref.mp4" --no-vlm -o "$OUT"
+```
 
-# After decomposition, check the summary, open the report or review shots
-rea-video summary "$OUT/breakdown.json"
-open "$OUT/report.html"  # macOS. On other systems, double-click the file.
+### 2. Break down the clip and handle audio
+
+```bash
+rea-video decompose "ref.mp4" --no-vlm --lang en -o "$OUT"
+```
+
+- If you skipped the preview, omit `-o "$OUT"` to start a new task. The `--no-vlm` flag disables direct calls from the CLI to a separate vision model. The current agent can still review frames.
+- If you explicitly configured and enabled an external vision model, you can instead start with `rea-video decompose "ref.mp4" --vlm --lang en`. It includes an automatic preview. Put `--env-file "config path"` before the subcommand to supply a configuration file.
+- The agent adds `--agent-audio` when the current session can actually receive and listen to local audio. An existing valid whole-clip transcript takes priority. When the session lacks audio input or its capabilities are uncertain, the default is local SenseVoice. A model name alone cannot establish whether audio reached it.
+
+If `audio.status` is `waiting`, use the following steps. Resolve `audio.media` and `audio.answers` relative to the current task directory.
+
+```bash
+rea-video trace "$OUT" start audio
+# Listen and fill the answer template. Leave it untouched if audio is inaccessible.
+rea-video trace "$OUT" stop audio
+rea-video audio "$OUT"
+```
+
+Keep the template's `id`. After listening, set `heard=true` and add each line's `start` and `end` in seconds and its `text` to `lines`. Include `speaker` and `delivery` when audible. For confirmed silence or no dialogue, set `no_speech=true` and leave `lines` empty. Without a valid answer, the CLI tries local transcription. Mark tone as unconfirmed if all you have is subtitles or a transcript.
+
+For `unavailable`, follow the returned instructions to restore missing packages, media or models, then run `rea-video audio "$OUT"` to retry audio alone. The default model cache is `~/.cache/rea-video/models`. Override it with `REA_VIDEO_MODELS`.
+
+### 3. Review shots
+
+If the agent can inspect images, use `storyboard.jpg`, the audio timeline, `VIDEO.md` and `video/timeline.md` with the [review guide](../../skills/rea-video/references/review.md). Check people, movement, framing, lighting, pacing, dialogue and transitions. State which details remain unverified.
+
+```bash
 rea-video review "$OUT"
-rea-video apply-review "$OUT" --by zcode   # merge the answers after the agent fills them in
-
-# Corrections and preferences are remembered (in ~/.rea-video; change the location with REA_VIDEO_HOME)
-rea-video correct "$OUT" --shots 3 --label still_motion --note "This is stop-motion"
-rea-video prefs --note "Keep reports short"
-rea-video memory
-
-# Audio only: stems/original.wav (original), vocals.wav (dry vocals), music.wav (music), effects.wav (sound effects)
-rea-video stems "ref.mp4"
+rea-video trace "$OUT" start review
+# Follow review_tasks.json, inspect the images and fill review_answers.json
+rea-video trace "$OUT" stop review
+rea-video apply-review "$OUT" --by agent
+rea-video summary "$OUT/breakdown.json"
 ```
 
-Audio separation uses the models below. They run on the local CPU and download on first use to `$REA_VIDEO_MODELS` (default `~/.cache/rea-video/models`):
+### 4. Draft and verify prompts
 
-- Vocals and music: UVR MDX-Net Inst HQ 3 (about 67 MB).
-- Speakers (only with `rea-video[asr]` installed): pyannote segmentation 3.0 + 3D-Speaker CAM++ (about 35 MB together). When two or more people speak, each gets a track, `stems/voice_S1.wav` and so on, and spoken lines show who said them.
-- Sound effects: BandIt v2 multilingual (about 149 MB; Watcharasupat, Wu, Orife, [arXiv 2407.07275](https://arxiv.org/abs/2407.07275), weights under CC BY-SA 4.0). It splits audio into dialogue, music and effects, and senlin-video keeps the effects track. Effects in the report are found on this track and preview clips are cut from it, so they contain no vocals or music. It runs at about 1.5x the audio duration. If the model can't be downloaded, effects are detected on the mix instead.
+A format specified for this run takes priority, followed by the target in `remake/intent.yaml` or saved preferences. The default is Seedance 2.5. An existing task retains its saved mode. To explicitly switch it to whole-clip prompts in this format, use `rea-video plan "$OUT" --mode ai --model seedance-2.5` for the first planning command. When replacing people or products, follow the [workflow](../../skills/rea-video/SKILL.md) to add replacements and references to the existing task configuration.
 
-The separation and text recognition models pick their thread count from the machine: performance cores on Apple silicon, physical cores elsewhere, capped by the cores available to the process (including container limits) and by 8. Set `REA_VIDEO_THREADS` to override it. The effect of thread count on results is below 16-bit audio precision and can be ignored.
-
-Example output (mixed video):
-
+```bash
+rea-video trace "$OUT" start research
+rea-video models seedance-2.5
+# Check format, reference limits, duration and audio requirements
+rea-video trace "$OUT" stop research
+rea-video plan "$OUT"
+rea-video trace "$OUT" start prompts
+# Follow the drafts and references. Save final prompts by unit ID in remake/prompts.json.
+rea-video trace "$OUT" stop prompts
+rea-video plan "$OUT"
+rea-video trace "$OUT" start verify
+# Check shot coverage, reference order, motion continuity, dialogue and reported issues
+rea-video trace "$OUT" stop verify
 ```
-Verdict: mixed production: code/template render 59% + AI-generated video 41%; overlays: subtitles, title (code or editor compositing)
-#1 00:00.000 1.38s code/template render → R01 Remotion rebuild
-#2 00:01.375 2.50s AI-generated video (24fps source, no sensor noise...) → R07 first/last-frame generation (capsule-cinema)
-...
+
+The first `plan` drafts the units. The agent writes final prompts in a file shaped like `{"G1":"First prompt","G2":"Second prompt"}` using the actual unit IDs. The second `plan` incorporates and checks them. Flag unfinished units and label drafts clearly. Reserve `--rewrite-prompts` for an explicitly requested rewrite through a configured external model.
+
+### 5. Deliver the storyboard and timing report together
+
+After success or failure, run this command if you have a task directory. It lists existing files and stops network sampling without repeating the analysis.
+
+```bash
+rea-video deliver "$OUT"
 ```
+
+Share the returned paths for `report.html` (shots and plan), `storyboard.jpg`, `remake/prompts.json` and `timing.html`. Include the task ID, shot coverage, draft or completion status, elapsed time and slowest measured step. If an agent phase fails, close that phase first, for example with `rea-video trace "$OUT" stop review --failed`. Share the available timing report even when storyboard creation failed.
 
 ## Investigate slow, stalled or failed runs
 
-Open the task’s `timing.html` at the path printed on startup. During analysis this offline page refreshes about every 15 seconds. Reopen it after completion or failure. Each analysis command saves a separate `.jsonl` log under `timing/`. If logging fails, the original analysis continues.
-
-Local progress counts shots. Model progress counts finished jobs, including failed jobs. One job can cover several shots or a whole video. During agent review, the report waits for the next command. If the timestamp stops changing, check the terminal. After a forced exit the latest complete log entry can be more recent than the page. The command below reads those entries without assuming a cause.
+Open the task's `timing.html`. If a command has yet to return JSON, check the startup message in that window for the task directory. Logs are under `timing/`.
 
 ```bash
-# If the JSON result is unavailable, use the Task directory printed at startup for $OUT.
 rea-video timing "$OUT"
-
-# Compare two machines using the same video, model and options
 rea-video timing "A/timing.html" "B/timing.html"
 ```
 
-Parallel steps overlap, so their durations don't add up to the total. Gaps between commands may include agent review or time waiting for a person. Check for first-time downloads and cache hits before comparing model request times and retries. The time breakdown counts overlapping intervals once. Time before response includes connection, upload, queuing and service processing. The tool cannot isolate agent inference time. Only direct model requests count toward model HTTP 429s. Download failures are separate. To investigate network issues, change just one factor at a time, such as the local connection or the VPN route.
+| Question | Evidence to inspect |
+| --- | --- |
+| Which local step was slow? | Check timings, CPU use, available memory, free disk space and first-time downloads. The duration breakdown counts overlapping time once. |
+| What happened between CLI commands? | Paired `trace` events time the preview, listening, review, research, prompt writing and verification. Unrecorded time stays unknown. |
+| Did the service throttle requests? How long did tools take? | Inspect direct request durations, errors and retries. Client-side detail requires support and a separate [Codex or OpenCode setup](../../scripts/agent-trace.md). The installer leaves client tracing settings alone. |
+| Is the delay on my network, VPN or service? | About every 30 seconds the sampler tries the default gateway, an available proxy and an identifiable service endpoint explicitly used by this task. Check error times, fluctuations and route changes. Sampling sends no video and makes no model calls. |
 
-The report shows system CPU usage averaged over sampling intervals, available memory and free space on the output volume. Process transfer counts include non-disk I/O. An interval at 90% CPU or higher, or less than 1 GiB of available memory or free space, prompts a check without changing execution. Nearby activity only includes automatic task folders under the same output root with recent unfinished logs. A forced exit can appear active for about 30 seconds.
+A 10-minute prompt-writing phase establishes the duration of that activity. Without client events, the fraction spent on model requests remains unknown. An HTTP 429 from the model endpoint confirms rate limiting. Check the measured wait separately. OpenCode request timing ends at response headers or failure, so streamed content may arrive later. One request cannot separate transmission, server queuing and computation.
 
-**Share only `timing.html` with your team.** Timing data stays local. It includes CPU and memory information, whether a proxy is configured, video properties and a fingerprint of part of the video. It excludes frames, credentials, raw URLs, full paths and raw error messages. Keep the source video, full output directory, `.env` and console output private.
+Some gateways ignore probes. Reaching a local proxy tells you little about the VPN exit. A hidden endpoint, missing configuration, limited sampling support or prolonged inactivity may leave gaps. To investigate, keep the clip and settings fixed. Change just the network, then test a VPN route separately. Set `SENLIN_NETWORK_WATCH=0` before starting to disable sampling. Power loss, forced termination or an unwritable directory can leave incomplete logs. A missing end event alone cannot identify the cause.
 
-## Remake with capsule-cinema
+**For team troubleshooting, share only that task's `timing.html`.** It can contain device information, clip metadata, a video fingerprint and timings. Keep the original video, environment files, chats, keys and the full task directory private.
 
-`plan` uses your explicit target, then the task configuration, then the target saved with `prefs engine`. With none set, it uses the Seedance 2.5 prompt format only. Analysis and planning do not call video generation models. Call counts in the plan are estimates.
+## Other commands and options
 
-For a generation request, preview the jobs and explain the cost. Only run the commented generation command after explicit approval. Assemble the clips once the results are available.
-
-```bash
-CC=~/code/github/capsule-cinema   # capsule-cinema repo; or set CAPSULE_CINEMA_ROOT, or run rea-video prefs capsule_root "$CC" once and drop --capsule-root
-rea-video plan "$OUT"                                                           # build and check the plan for the selected target
-rea-video remake-plan "$OUT/breakdown.json" --capsule-root "$CC"                  # turns the plan's generation units into jobs and handoff files (not written if the checks report errors)
-rea-video remake-run "$OUT/remake/jobs.json" --capsule-root "$CC" --dry-run      # preview jobs
-# rea-video remake-run "$OUT/remake/jobs.json" --capsule-root "$CC"              # billed generation after approval
-# rea-video assemble "$OUT/breakdown.json" "$OUT/remake/results.json" --capsule-root "$CC"  # assemble and check. Add --overlays to restore subtitles and styled text.
-rea-video capsule-draft "$OUT/breakdown.json" --capsule-root "$CC" --capsule-name my_remake
-```
-
-- Stills with pan and zoom, and held frames: no model call. They are rebuilt locally from the measured zoom and pan.
-- Code renders and screen recordings: the report gives the text tracks and layout for a Remotion rebuild.
-- Subtitles, styled text and stickers: kept out of generation prompts. References taken from the source (reference video, key frames, first and last frames) have the text erased. Put it back after generation with `assemble --overlays`.
-- `capsule-draft`: injects the breakdown through capsule-cinema's own `tool_factory` and produces a reusable recipe draft, without changing capsule-cinema's code.
-
-See [capsule-cinema.md](capsule-cinema.md).
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `decompose VIDEO [-o OUT_DIR \| --out-root PARENT] [--vlm] [--no-ocr] [--ocr-lang zh\|en\|ja\|ko] [--lang zh\|en] [--no-packaging] [--max-vlm-shots N] [--no-asr] [--asr-lang auto\|bn] [--no-speakers] [--no-moments]` | Breaks down a video. Writes breakdown.json, report.html/md, the video package (`VIDEO.md` + `video/`), storyboard.jpg, first and last frames per shot, `packaging/` (subtitle SRT, styled ASS, packaging timeline, sticker crops) and `sfx/` (a short clip of each sound effect, playable from the report's effects table). `--lang en` puts the verdict, report, `summary` output and VLM descriptions in English (default Chinese; agents choose from the language of the request, and `rea-video prefs lang en` sets the default; the `*_zh` field names in breakdown.json stay, and their content follows the report language). `--no-packaging` skips the packaging layer (saves about 30–50 seconds per minute of video). `--ocr-lang en` reads English-only text with an English model that keeps word spaces better (about 8 MB; it cannot read Chinese, so leave mixed text on the default). `--ocr-lang ja` reads subtitles and styled text with a Japanese model (about 10 MB, downloaded to `$REA_VIDEO_MODELS` on first use; offline, point `$REA_OCR_REC_MODEL` at a local model), and `rea-video prefs ocr_lang ja` sets the default. `--ocr-lang ko` does the same with a Korean model (PP-OCRv5, about 14 MB) and turns off text direction classification, which misreads Korean lines as upside down. `--max-vlm-shots N` caps VLM calls (default 60); with more shots, the least certain go first and the rest rely on deterministic forensics, and the `VLM:` line says how many were sent. With the optional `rea-video[asr]`, local speech recognition runs on the dry vocals and writes timed lines to `speech.lines` and the report's script table (machine transcription, not proofread); `--no-asr` skips it. For Bengali speech add `--asr-lang bn`, which uses a Bengali model (SenseVoice doesn't support Bengali and hears it as English, Japanese or Korean; about 90 MB, downloaded to `$REA_VIDEO_MODELS` on first use), and `rea-video prefs asr_lang bn` sets the default |
-| `survey VIDEO [-o OUT_DIR \| --out-root PARENT] [--vlm] [--no-detail] [--workers N]` | Looks before cutting. Round one lays the whole video out as a contact sheet of small cells (small cells save tokens and are only for finding cuts; the count follows the editing pace, half evenly spaced and half where the picture changes most) and asks whether each neighboring pair is the same picture, a lot of change, a hard cut, a transition or unclear. Later rounds zoom in frame by frame on transitions and unclear spots (transitions already dense enough in the overview, and unclear spots between adjacent frames, are not enlarged; this is decided from the change curve). Transition frames are sampled where change is greatest, tasks in a round can run concurrently, and there are at most three rounds. Once cuts are set, each shot gets a key-frame image (candidates for shots with a lot of action, a few cells for short shots), and the AI picks the key frames, names their kind and judges how the picture was made. Every image is filled to the size the model won't downscale (about 1568 px / 1.15 MP) with as many cells as fit. Questions and answers use JEV format: `state` holds the material, questions carry `criteria`, and answers contain only options and probabilities. Results go to `survey/timeline.json` (cuts, transition lengths, key frames per shot, shot lengths, change curve, base picture judgment per segment). decompose cuts shots from it, and the report's and package's "rhythm and key frames" come from it. Without a VLM the agent answers: the command prints the images to read and the answer files to write, then you rerun the same command. `--vlm` answers with the configured model. decompose runs it automatically when VLM is on (`--no-survey` skips it) |
-| `stems VIDEO [-o OUT_DIR \| --out-root PARENT]` | Separate the audio tracks in a dedicated task directory by default |
-| `review OUT_DIR` | Writes per-shot visual review tasks (review_tasks.json) and an answer template (review_answers.json) for an agent that can read images |
-| `moments OUT_DIR [--vlm] [--no-vlm] [--redo]` | Finds special moments: magic reveals, plot twists, climaxes, continuity errors. It starts from the spoken lines, on-screen text, a whole-video contact sheet and tool candidates (a gasp, a sudden rise in voice level, fast motion that freezes; these are only hints), and picks the passages and their types. Each passage becomes a large frame-by-frame sheet, from which it picks the initial state, the method or key action, the moment of change and the reaction. If the change falls between two cells it checks frame by frame once more. Each moment is then told in 3–6 steps (the key step, the frame range of the change, a red circle when the position is certain, a zoom region, what is visible, what is inferred, why viewers missed it). The overview samples by visual change (denser where there is motion, near-identical frames merged). Results go to the report's "Special moments" section and `video/moments.md`. Each moment exports a numbered diagram with the frame-by-frame process (`M1.jpg`), a slow-motion clip of the reveal (`M1_slow_*.mp4`: only the changing part, 0.2 seconds per frame with timestamps, holding on a circled key frame), a reveal short (`M1_reveal_*.mp4`: normal speed → slowed and zoomed change → freeze → reaction), and the original clip with sound plus the source key frames (`moments/`). Without a VLM the agent answers and reruns the same command. A VLM that accepts video also gets the clip with sound. With only `GEMINI_API_KEY`, it uses Gemini's own API. decompose runs this automatically when VLM is on (about 3–5 extra calls; `--no-moments` skips it) |
-| `apply-review OUT_DIR [ANSWERS] [--by NAME] [--lang zh\|en]` | Merges the agent's visual answers with the deterministic results and rewrites breakdown.json and the report. `--lang` can switch the report language at this step (verdict, evidence and report text are regenerated; descriptions and prompts already written by the VLM keep their language) |
-| `correct OUT_DIR --shots N --label L [--real yes/no] [--note]` | Records a user correction: updates the verdict and report and saves it to memory (applied automatically to the same file later, and shown as a hint when reviewing similar shots) |
-| `prefs [KEY VALUE] [--note TEXT]` | User preferences: default engine, whether VLM is on by default, VLM config file, reviewer name, report language (`lang zh\|en`), free-text notes for the agent |
-| `memory [--export-labels YAML]` | Shows what is remembered (preferences, common corrections); exports corrections as evaluation samples |
-| `probe VIDEO` | Reads metadata clues only (capture device, implicit AIGC labels, C2PA, editor signatures) |
-| `summary breakdown.json` | Prints a compact verdict and marks low-confidence shots to review |
-| `timing OUT_DIR` or `timing A/timing.html B/timing.html` | Read the latest timing log or compare several timing reports |
-| `videomd OUT_DIR` | Regenerates the video package (`VIDEO.md` + `video/`, for models and downstream programs; format in [videomd.md](videomd.md)) from breakdown.json. decompose and apply-review do this automatically |
-| `videomd OUT_DIR --check` | Validates a directory against the video package spec and lists each problem |
-| `pdf OUT_DIR` | Prints report.html to report.pdf with the local Chrome / Chromium / Edge (`REA_CHROME` sets the path). Folded body text is expanded; reference data such as timelines and per-shot evidence stays folded |
-| `tiles VIDEO --start --end --every [--grid]` | Builds a frame grid over a time range for close review. `--grid` draws a line every 0.1 in whole-frame coordinates, for placing the red circle on special moments |
-| `frames OUT_DIR [--every 0.25] [--points 4000] [--all]` | Splits code-rendered shots into scenes (a new scene starts when the drawn elements change position or shape as a whole) and writes `frames/`: full-size first, middle and last frames per scene, `scene_XX_layer.png` (a cutout of the drawn layer with background and text removed), `points/scene_XX.json` (sample points of that layer) and `scenes.json` (base color, background glow, foreground colors, blob count, extent, centroid path over time). Works on dark and light backgrounds. decompose runs it automatically on code-rendered shots |
-| `compare REF REMAKE [--scenes frames/scenes.json] [-o DIR]` | Compares the drawn layer of a remake and its source frame by frame: position, shape overlap and amount. Each side extracts foreground against its own base color, so a changed background can still be compared. Reports what to change (shift earlier or later, left or right, spread, amount, foreground and base color differences) for the whole clip, each scene and the worst frames. `-o` writes `compare.json` and a side-by-side of the worst moments, `compare_worst.jpg` |
-| `drive OUT_DIR [--shots 3-7] [--depth] [--no-clean] [--prefer 10] [--max 15]` | Builds driving videos for dance and action shots: erases post-production subtitles and stickers, cuts at pauses near beats, and writes `drive/seg_XX.mp4` (silent), `seg_XX_first.jpg` (align the character image's framing and direction to it), `seg_XX_music.wav`, `segments.jpg` and a `README.md` with prompts for each route. By default it uses the plan's motion-driven units (shots marked with `performance.move` during review). `--depth` also writes depth videos (needs transformers + torch) |
-| `drive OUT_DIR --join [RESULTS]` | Fits generated segments (default `drive/results.json`: `{"seg_01": path}`) to their lengths, joins them, cuts them by shot and writes `remake/mine.json`. Then run `remake` for the comparison video |
-| `eval labels.yaml` | Measures accuracy and cut F1 on labeled samples |
-| `capsule breakdown.json` | Exports capsule-cinema's video analysis JSON |
-| `models [ID]` | Lists generation models in the capability map. With an id, prints that model's prompt format and key-frame requirements (`models keyframes` prints the general key-frame guide). Models added in `~/.rea-video/capabilities/models/*.yaml` are listed too |
-| `plan OUT_DIR [--model ID] [--generate ai\|all]` | Builds part two of the report from the remake intent `remake/intent.yaml` (model, whole video or AI shots only, what to swap): generation units, inputs per call, draft prompts and plan checks. Final per-model prompts in `remake/prompts.json` are format-checked. The breakdown itself doesn't change |
-| `remake-plan` | Writes the plan's generation units as jobs and handoff files |
-| `remake` / `assemble` | Hand off to capsule-cinema to assemble the remake and check it |
-| `remake-run JOBS [--dry-run] [--only G2\|2,5\|shot_002] [--capsule-root]` | Hands remake jobs to capsule-cinema (billed). Exits non-zero if any job produced no video |
-| `capsule-draft breakdown.json` | Generates a capsule-cinema capsule draft |
-
-## Pipeline
-
-```
-Ingest ─► Decompose ─► Video IR ─► Plan ─► Reconstruct ─► Verify ─► Remix
-```
-
-| Stage | Scope |
-|---|---|
-| Ingest, Decompose, Video IR (`breakdown.json`) | Available; the main body of this repo |
-| Plan | Available: a remake route per shot, and capsule-cinema jobs for AI shots |
-| Reconstruct | Partial: AI shots go to capsule-cinema and still pan-and-zoom shots are rebuilt locally. For code layers the tool gives text tracks and layout, and does not generate a Remotion project |
-| Verify | Partial: `assemble` puts the remake together and outputs a comparison video. There is no automatic scorecard across all shots |
-| Remix | Not available |
-
-1. **Ingest**: probe, extract frames, separate audio.
-2. **Decompose**: Local tools measure cuts, OCR tracks, segmentation, camera motion, beats and word alignment. The current agent or an explicitly enabled VLM interprets shot intent, performance and style from the media it receives.
-3. **Video IR**: timeline → tracks → clips. Each clip is labeled with a render type (`code` / `gen` / `footage` / `audio`) and carries parameters, evidence and unknowns.
-4. **Plan**: reads the [capability map](../../rea_video/capabilities/README.md), routes each generation unit to primitives and models, and outputs a Shot Recipe with cost estimates and points that need user confirmation.
-5. **Reconstruct**: the code layer renders with tools such as Remotion, the generation layer calls models, the audio layer uses TTS, music and effects, and everything is composited.
-6. **Verify**: checks cut alignment, OCR text consistency, layout IoU, perceptual similarity, subject consistency, motion paths, beats and lip sync, and outputs a scorecard so an agent can loop on the worst shots.
-7. **Remix**: when swapping people, products, copy, language or aspect ratio, only the affected layers are re-rendered.
-
-## Two modes
-
-- **fidelity**: match structure, rhythm, camera, text and motion item by item, and measure the result with scores.
-- **adapt**: keep the relationships that made the source work, such as the hook, reveal and rhythm, and rewrite the content for a new topic.
-
-The two can be mixed by layer. For example, rhythm and camera can use fidelity while people and copy use adapt.
-
-`rea-video clean-paths <dir> [--apply]`: removes local machine paths from an older breakdown package so it can be shared. By default it only reports. Paths still needed at runtime, such as generation jobs, are kept and listed.
+| Purpose | Example |
+| --- | --- |
+| Inspect commands and preferences | `rea-video --help`, `rea-video prefs`, `rea-video memory` |
+| Recognize captions and speech | Add `--ocr-lang en`, `ja` or `ko` to `decompose`. The default covers mixed Chinese and English. Use `--asr-lang bn` for Bengali speech. |
+| Skip optional work | `--no-asr` disables local transcription, `--no-speakers` skips speaker separation and `--no-stems` skips audio separation. Use `--no-ocr` or `--no-packaging` to skip text recognition or editing layers. |
+| Separate audio | `rea-video stems "ref.mp4"` saves tracks under the new task's `stems/` directory |
+| Inspect a movement | `rea-video tiles "ref.mp4" --start 12.3 --end 13.1 --every 0.1 -o "$OUT/check.jpg"` |
+| Extract scene layers | `rea-video frames "$OUT"`, with `--all` to include every shot |
+| Print the shot report | `rea-video pdf "$OUT"` uses local Chrome, Chromium or Edge |
+| Read structured output | See `breakdown.json` and the [VIDEO.md package](videomd.md) with `VIDEO.md` and `video/` |

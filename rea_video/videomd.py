@@ -1,14 +1,13 @@
 """VIDEO.md: a video breakdown laid out for models. Read the card, then the map, then open only the file you need.
 
 The output directory is the package. Levels, each cheaper than the next:
-  L0  VIDEO.md front matter  the card: what the video is, how it was made, how sure        ~150 tokens
-  L1  VIDEO.md body          overview, open questions and the map of every file below       ~1k tokens
+  L0  VIDEO.md front matter  the card: what the video shows and the source details         ~150 tokens
+  L1  VIDEO.md body          overview, next steps and the map of every file below       ~1k tokens
   L2  video/<topic>.md       one topic per file; video/timeline.md is the spine: one line per shot
-  L3  video/shots/07.md      everything about one shot: what is visible, what is inferred and why, remake prompts
+  L3  video/shots/07.md      one shot: visible action, voice, frame references and prompts
   L4  breakdown.json, shots/, stems/, sfx/, packaging/   raw data and media
 Every file opens with front matter saying what it covers and roughly how many tokens it holds, so a reader can decide
-before opening it. Paths are relative to the package root. In timeline lines a key ending in `~` is the tools'
-inference; keys without it are what is visible on screen or measured directly. The spec is https://github.com/videomd/videomd; reading and checking use the `videomd` package.
+before opening it. Paths are relative to the package root. Production-method inferences are optional and omitted. The spec is https://github.com/videomd/videomd; reading and checking use the `videomd` package.
 """
 from __future__ import annotations
 
@@ -20,8 +19,7 @@ from pathlib import Path
 import yaml
 
 from .readings import shot_description
-from . import entities, narrative, performance
-from .classify import LABEL_ZH, mix_text
+from . import narrative, performance
 from .i18n import T, join
 
 FORMAT = "videomd"
@@ -32,7 +30,6 @@ BLOCK = "videomd-timeline"
 MAP_BLOCK = "videomd-map"
 
 # producer-side values -> the neutral ids in the spec
-DECIDED_BY = {"deterministic": "tools", "fused": "model", "fused_agent": "agent", "user": "human"}
 OVERLAY_ID = {"huazi": "styled_text"}
 # shot-boundary kinds from the cut detector -> transition ids in the spec (`x-` = not in the taxonomy); plain cuts are not written
 TRANSITION_ID = {"jump": "jump_cut", "fade": "fade_through", "dissolve": "dissolve", "wipe": "wipe", "flash": "flash",
@@ -40,8 +37,8 @@ TRANSITION_ID = {"jump": "jump_cut", "fade": "fade_through", "dissolve": "dissol
                  "shake": "x-shake", "effect": "x-effect", "mg_transition": "x-mg_transition",
                  "morph": "x-morph", "match": "x-match"}
 
-# timeline keys, in line order; `~` = inferred by the tools
-KEYS = ("story", "seen", "act", "layers", "camera", "transition", "overlay", "made~", "material~", "remake", "flag")
+# Timeline keys in spec order. Only the head is required.
+KEYS = ("story", "seen", "act", "layers", "camera", "transition", "overlay", "remake")
 
 
 # ------------------------------------------------------------------ helpers ---------------------------------------
@@ -111,9 +108,8 @@ def _transition_in(r: dict) -> dict:
 
 
 def timeline_line(r: dict, roles: dict, units: dict) -> str:
-    from .report import CAMERA_ZH, _layers, _origin, _route
+    from .report import CAMERA_ZH, _layers
 
-    base = r["base"]
     f = {}
     n = roles.get(r["index"]) or {}
     if n.get("role_zh") or n.get("point"):
@@ -131,35 +127,17 @@ def timeline_line(r: dict, roles: dict, units: dict) -> str:
         f["transition"] = T(*_TRANSITION_WORDS[trans]) + (f" {dur:.1f}s" if dur and dur >= 0.1 else "")
     if _layers(r) != "—":
         f["overlay"] = _layers(r)
-    made = f"{base['label_zh']} {base['confidence']:.0%}"
-    alt = next(((k, v) for k, v in sorted(base["probs"].items(), key=lambda kv: -kv[1]) if k != base["label"] and v >= 0.01), None)
-    if alt and base["decided_by"] != "user":
-        made += T(" · 次选 {l} {p:.0%}", " · runner-up {l} {p:.0%}", l=LABEL_ZH[alt[0]], p=alt[1])
-    f["made~"] = made
-    f["material~"] = _one_line(_origin(r), 40)
-    f["remake"] = _one_line(_route(r, units), 30)
-    flags = []
-    if base["decided_by"] == "user":
-        flags.append(T("用户纠正", "user correction"))
-    elif base["confidence"] < 0.6:
-        flags.append(T("低置信", "low confidence"))
-    if base.get("uncertain"):
-        flags.append(T("待确认", "to confirm"))
-    if base.get("disputed"):
-        flags.append(T("有分歧", "disputed"))
-    if flags:
-        f["flag"] = ",".join(flags)
+    if unit := units.get(r["index"]):
+        f["remake"] = _one_line(unit)
     head = f"#{_shot_name(r['index'])} {r['start']:.1f}-{r['end']:.1f}"
     return " | ".join([head] + [f"{k} {f[k]}" for k in KEYS if f.get(k)])
 
 
 def _legend() -> list[str]:
-    return [T("每行一个镜头：`#编号 起-止(秒) | 键 值 | …`。键后带 `~` 的是工具推断，不带的是画面里看得到或直接测得的。",
-              "One shot per line: `#<n> start-end (s) | key value | …`. A key ending in `~` is the tools' inference; keys without it are visible on screen or measured directly."),
-            T("`story` 在叙事里的作用和讲的点 · `seen` 画面里看到的 · `act` 表演（情绪、强度、表情）· `camera` 运镜 · `overlay` 叠加层 · `made~` 制作方式（推断）· "
-              "`material~` 素材来源（推断）· `remake` 复刻路线 · `flag` 需要复核",
-              "`story` job in the story and the point · `seen` what is on screen · `act` acting (emotion, strength, face) · `camera` camera move · `overlay` overlays · `made~` how it was made (inferred) · "
-              "`material~` where the material came from (inferred) · `remake` remake route · `flag` needs a second look"),
+    return [T("每行一个镜头，格式为 `#编号 起-止(秒) | 键 值 | …`。",
+              "One shot per line in the format `#<n> start-end (s) | key value | …`."),
+            T("`story` 叙事作用 · `seen` 画面 · `act` 表演 · `camera` 运镜 · `transition` 转场 · `overlay` 叠加层 · `remake` 复刻单元",
+              "`story` narrative role · `seen` picture · `act` acting · `camera` camera move · `transition` transition · `overlay` overlays · `remake` remake unit"),
             T("某一镜的全部细节在 `{d}/shots/编号.md`（如 `{d}/shots/07.md`）。", "Full detail for a shot is in `{d}/shots/<n>.md` (e.g. `{d}/shots/07.md`).", d=DIR)]
 
 
@@ -195,8 +173,6 @@ def _pip_layers(r: dict, stickers: list[dict]) -> list[dict]:
 def _shot_file(r: dict, *, scene: int | None = None, stickers: list[dict] | None = None) -> str:
     from .report import _shot_detail_md
 
-    base = r["base"]
-    probs = sorted(base["probs"].items(), key=lambda kv: -kv[1])
     assets = r.get("assets") or {}
     beats = _beats(r)
     layers = _pip_layers(r, stickers or [])
@@ -204,10 +180,6 @@ def _shot_file(r: dict, *, scene: int | None = None, stickers: list[dict] | None
         FORMAT: VERSION, "part": "shot", "shot": r["index"], "time": [round(r["start"], 3), round(r["end"], 3)],
         "camera": (r.get("features") or {}).get("camera", "unknown"),
         "overlays": sorted({OVERLAY_ID.get(l["kind"], l["kind"]) for l in r.get("layers", [])}),
-        "inferred": {"made": base["label"], "p": base["confidence"],
-                     "alternatives": dict([(k, v) for k, v in probs if k != base["label"] and v > 0][:2]),
-                     "decided_by": DECIDED_BY.get(base["decided_by"], base["decided_by"]), "real_material": bool((r.get("material") or {}).get("has_real_material"))},
-        "flags": [k for k in ("uncertain", "disputed") if base.get(k)] + (["low_confidence"] if base["confidence"] < 0.6 and base["decided_by"] != "user" else []),
         **({"scene": scene} if scene else {}),
         **({"beats": beats} if beats else {}),
         **({"layers": layers} if layers else {}),
@@ -215,7 +187,7 @@ def _shot_file(r: dict, *, scene: int | None = None, stickers: list[dict] | None
         **({"keyframes": [[k["t"], k.get("role", "")] for k in r["keyframes"]]} if r.get("keyframes") else {}),
         "frames": {k: v for k, v in (("sheet", assets.get("sheet")), ("first", assets.get("first_frame")), ("last", assets.get("last_frame"))) if v},
     }
-    title = T("# 镜头 {i} · {a}–{z}s · {v}", "# Shot {i} · {a}–{z}s · {v}", i=r["index"], a=f"{r['start']:.1f}", z=f"{r['end']:.1f}", v=r.get("verdict", ""))
+    title = T("# 镜头 {i} · {a:.1f}–{z:.1f}s", "# Shot {i} · {a:.1f}–{z:.1f}s", i=r["index"], a=r["start"], z=r["end"])
     return _sized(meta, title + "\n\n" + _plain(_shot_detail_md(r)))
 
 
@@ -223,18 +195,16 @@ def _shot_file(r: dict, *, scene: int | None = None, stickers: list[dict] | None
 
 def _topics(b: dict) -> list[tuple[str, str, str, list[str]]]:
     """(file stem, title, when to read it, report section lines)."""
-    from .moments import videomd as moments_md
     from .report import _audio_md, _cast_md, _content_md, _expand_md_marks, _remake_md, _visual_md, packaging_md
 
     return [
-        ("moments", T("特殊时刻", "Special moments"), T("魔术揭秘、反转、高潮、穿帮：时间、关键帧、片段", "reveals, twists, climaxes, goofs: times, key frames, clips"), moments_md(b)),
         ("content", T("内容与结构", "Content and structure"), T("要讲什么、叙事线、结构时间轴、台词", "what it says, the narrative line, structure, the script"), _content_md(b)),
         ("cast", T("角色、场景与道具", "Cast, scenes and props"), T("做角色参考图、写首帧提示词", "reference images for characters, first-frame prompts"), _cast_md(b)),
-        ("sound", T("声音", "Sound"), T("人声、BGM、音效、节拍和来源", "voice, music, sound effects, beats and sources"), _expand_md_marks(_audio_md(b), b)),
+        ("sound", T("声音", "Sound"), T("人声、背景音乐、音效和节拍", "voice, music, sound effects and beats"), _expand_md_marks(_audio_md(b), b)),
         ("rhythm", T("节奏与关键帧", "Rhythm and key frames"), T("切点和转场的时间、镜头长度、画面变化曲线、每镜关键帧", "when cuts and transitions happen, shot lengths, the change curve, key frames of each shot"), rhythm_md(b)),
-        ("look", T("拍法、打光与剪辑", "Camera, lighting and editing"), T("有实拍镜头时：景别、机位、布光、器材", "for filmed shots: framing, camera, lighting, kit"), _visual_md(b)),
+        ("look", T("构图与光影", "Framing and lighting"), T("景别、运镜、光线和调色", "framing, camera, lighting, grade"), _visual_md(b, user=True)),
         ("packaging", T("剪辑包装", "Packaging"), T("字幕、花字、贴纸、画中画的时间和样式", "subtitles, styled text, stickers, picture-in-picture: timing and style"), packaging_md(b)),
-        ("remake", T("复刻方案", "Remake plan"), T("生成单元、拍摄场次、代码合成、要准备的真实素材、表演与情绪", "generation units, shoots, code builds, real material to collect, acting and emotion"), _remake_md(b)),
+        ("remake", T("复刻方案", "Remake plan"), T("复刻步骤、生成单元、提示词、参考素材与表演", "remake steps, generation units, prompts, references and acting"), _remake_md(b)),
     ]
 
 
@@ -309,11 +279,11 @@ def _has_body(text: str) -> bool:
 # ------------------------------------------------------------------ entry (L0 + L1) -----------------------------------
 
 def _card(b: dict, *, scenes: int = 0, transcript: str | None = None) -> dict:
-    s, src = b["summary"], b["source"]
+    src = b["source"]
     from . import PROJECT_NAME, __version__
 
     readers = ["tools"] + (["model"] if b["analysis"]["vlm"].get("used") else []) + (["agent"] if (b["analysis"].get("review") or {}).get("shots") else [])
-    if any(r["base"]["decided_by"] == "user" for r in b["shots"]):
+    if any((r.get("base") or {}).get("decided_by") == "user" for r in b["shots"]):
         readers.append("human")
     source = {"file": src["filename"]}
     digest = _sha256(src.get("path"))
@@ -324,8 +294,7 @@ def _card(b: dict, *, scenes: int = 0, transcript: str | None = None) -> dict:
         FORMAT: VERSION, "name": slug(Path(src["filename"]).stem), "description": _description(b),
         "source": source, "shots": len(b["shots"]), **({"scenes": scenes} if scenes else {}),
         **({"tracks": {"transcript": transcript}} if transcript else {}), "lang": b.get("lang", "zh"),
-        "made_mix": {m["label"]: m["ratio"] for m in s["production_mix"]}, "confidence": s["confidence"],
-        "readers": readers, "open_questions": len(entities.open_questions(b)),
+        "readers": readers,
         "generator": {"name": PROJECT_NAME, "version": __version__},
     }
 
@@ -337,11 +306,11 @@ def slug(stem: str) -> str:
 
 
 def _description(b: dict) -> str:
-    """What the video is about first, then how it was made: an agent picks a package by this line."""
+    """Keep a nonempty overview even when analysis yielded timing alone."""
     about = _about(b)
-    made = join(mix_text(m) for m in b["summary"]["production_mix"])
-    made = T("制作方式（推断）：{m}", "Made with (inferred): {m}", m=made)
-    return _one_line(f"{about} {made}" if about else made, 1000)
+    overview = T("复刻分镜 · {n} 镜 · {d:.1f} 秒", "Remake storyboard · {n} shots · {d:.1f} s",
+                 n=len(b["shots"]), d=b["source"]["duration"])
+    return _one_line(f"{about} {overview}" if about else overview, 1000)
 
 
 def _about(b: dict) -> str:
@@ -425,40 +394,23 @@ def _sha256(path) -> str | None:
 
 def _next_steps(b: dict) -> list[str]:
     """The commands to run next for this video, so a reader of this page alone takes the right route."""
-    labels = {sh["base"]["label"] for sh in b["shots"]}
     L = []
     if not (b.get("analysis") or {}).get("review") and not ((b.get("analysis") or {}).get("vlm") or {}).get("used"):
-        L.append(T("没开 VLM：能看图就先复核，`rea-video review <本目录>` → 填 `review_answers.json` → `rea-video apply-review <本目录>`",
-                   "No VLM ran: if you can see images, review first: `rea-video review <this dir>` → fill `review_answers.json` → `rea-video apply-review <this dir>`"))
-    L.append(T("复刻：生成、拼接和验收由 Capsule Cinema 负责。`rea-video remake <本目录>` 会交给它，能自动做的先做掉，其余原片占位；`remake/status.md` 逐镜写了还要做什么。拿到新镜头写进 `remake/mine.json` 再跑一次",
-               "Remake: Capsule Cinema does the generation, assembly and checks. `rea-video remake <this dir>` hands over to it, does what can be done automatically and keeps the original elsewhere; `remake/status.md` "
-               "says per shot what is left. Add incoming clips to `remake/mine.json` and run it again"))
-    if "code_render" in labels:
-        L.append(T("代码渲染镜头建议让编程能力强的模型（如 Claude Opus 5.5 及以上、Gemini 4 系列）按 `video/rhythm.md` 的节奏和关键帧写代码重做，可以参考 HyperFrames、Remotion；"
-                   "`rea-video code-remake <本目录>` 只出粒子 / 数据可视化这类画面的快速草稿",
-                   "Code-rendered shots are best rebuilt in code by a strong coding model (such as Claude Opus 5.5 or later, or the Gemini 4 series), optionally on HyperFrames or Remotion, from the rhythm and key frames in "
-                   "`video/rhythm.md`; `rea-video code-remake <this dir>` only makes a quick draft for particles / data-visualisation pictures"))
-    mo = b.get("moments") or {}
-    if mo.get("status") == "pending" and mo.get("genre") in ("magic", "drama"):  # other videos: only when the user asks
-        L.append(T("特殊时刻（魔术揭秘、反转、高潮、穿帮）还没找：`rea-video moments <本目录>`，按输出看图作答" +
-                   ("；这是魔术视频，建议做" if mo.get("genre") == "magic" else ""),
-                   "Special moments (reveals, twists, climaxes, goofs) not looked for yet: `rea-video moments <this dir>`, answer from the images" +
-                   ("; a magic video: worth doing" if mo.get("genre") == "magic" else "")))
+        L.append(T("对照关键帧复核人物、动作和画面。`rea-video review <本目录>` → 填 `review_answers.json` → `rea-video apply-review <本目录>`。",
+                   "Review the cast, action and framing against the frames. `rea-video review <this dir>` → fill `review_answers.json` → `rea-video apply-review <this dir>`."))
+    L.append(T("按 `video/timeline.md` 对照分镜，打开 `video/remake.md` 查看复刻步骤、参考素材和提示词。",
+               "Match the shots in `video/timeline.md` with the steps, references and prompts in `video/remake.md`."))
     if (b.get("production_plan") or {}).get("drive"):
-        L.append(T("舞蹈 / 动作镜头不走首尾帧生成：`rea-video drive <本目录>` 出去掉字幕、按停顿切好的驱动视频，生成好的段用 `--join` 拼回；路线和提示词在 `video/remake.md` 的「动作驱动」",
-                   "Dance / action shots are not generated from first / last frames: `rea-video drive <this dir>` writes caption-free drive clips cut at calm moments, "
-                   "and `--join` puts the generated segments back; routes and prompts under “Motion drive” in `video/remake.md`"))
-    if labels & {"ai_video", "cg_3d", "anim_2d", "stop_motion", "avatar"}:
-        L.append(T("AI 类镜头：提示词在 `video/remake.md` 的「生成单元」；要自动生成用 Capsule Cinema：`scripts/remake_reference.py prepare <本目录>`，再 `run <jobs.json> --dry-run`，会计费，先问用户",
-                   "AI shots: prompts are in the generation units of `video/remake.md`; for automatic generation use Capsule Cinema: `scripts/remake_reference.py prepare <this dir>`, then `run <jobs.json> --dry-run` (paid: ask the user first)"))
+        L.append(T("动作镜头的参考片段和角色图见 `video/remake.md` 的「动作驱动」。",
+                   "See Motion drive in `video/remake.md` for reference clips and character images."))
     return L
 
 
 def _overview(b: dict, files: list[tuple[str, str, str, int]]) -> str:
-    s = b["summary"]
+    plan = b.get("production_plan") or {}
     w = b.get("whole_video_vlm") or {}
     story_sum = (b.get("review_story") or {}).get("summary") or w.get("summary")
-    L = [f"# {b['source']['filename']}", "", T("**结论**（推断）：{v}", "**Verdict** (inferred): {v}", v=s["verdict"])]
+    L = [f"# {b['source']['filename']}", ""]
     if story_sum:
         L.append(T("**讲什么**：{s}", "**What it says**: {s}", s=_one_line(story_sum, 200)))
     steps = narrative.beats(b)
@@ -466,26 +418,18 @@ def _overview(b: dict, files: list[tuple[str, str, str, int]]) -> str:
         L.append(T("**叙事线**：", "**Narrative**: ") + " → ".join(
             f"#{st['shots'][0]:02d}" + (f"-{st['shots'][-1]:02d}" if len(st["shots"]) > 1 else "") + f" {st['role_zh'] or _one_line((st['points'] or ['?'])[0], 16)}"
             for st in steps))
-    L.append(T("**制作方式**（推断，按时长）：", "**Made with** (inferred, by duration): ") + join(mix_text(m) for m in s["production_mix"]))
-    if s.get("production"):
-        L.append(T("**复刻**：{p}", "**Remake**: {p}", p=s["production"]))
-    rm = s.get("real_material") or {}
-    if rm.get("shots"):
-        L.append(T("**要拿到的真实素材**：{n} 个镜头（{r:.0%} 时长），清单见 `{d}/remake.md`", "**Real material to collect**: {n} shots ({r:.0%} of the duration), list in `{d}/remake.md`", d=DIR,
-                   n=len(rm["shots"]), r=rm["ratio"]))
+    if plan.get("units"):
+        L.append(T("**复刻方案** · {m} · {n} 个生成单元", "**Remake plan** · {m} · {n} generation units",
+                   m=plan.get("model_name") or plan.get("model") or T("提示词", "Prompts"), n=len(plan["units"])))
+    if any(path == "timing.html" for path, *_ in files):
+        L += ["", T("[查看耗时与诊断报告](timing.html)", "[Timing and diagnostics](timing.html)")]
     L += ["", T("## 下一步", "## Next steps"), ""] + [f"- {x}" for x in _next_steps(b)]
-    qs = entities.open_questions(b)
-    L += ["", T("## 不确定点", "## Open questions"), ""] + ([f"- {_one_line(q, 160)}" for q in qs[:8]] or [T("- 没有", "- None")])
-    if len(qs) > 8:
-        L.append(T("- 另有 {n} 处，见 `{d}/timeline.md` 里带 `flag` 的行", "- {n} more, see the `flag` lines in `{d}/timeline.md`", d=DIR, n=len(qs) - 8))
     L += ["", T("## 地图", "## Map"), "",
           T("先读本页；要细节时只打开需要的文件。每行是 `路径 | 约 token | 里面有什么 · 什么时候读`，路径相对本目录。",
             "Read this page first; for detail, open only the file you need. Each line is `path | ~tokens | what is in it · when to read it`; paths are relative to this directory."), "",
           f"```{MAP_BLOCK}"]
     L += [f"{p} | {n if n else '-'} | {_one_line(title)} · {_one_line(when)}" for p, title, when, n in files] + ["```"]
-    L += ["", T("## 读法", "## How to read"), ""] + [f"- {x}" for x in _legend()] + [
-        T("- 「看到的」可以对着截图核实；「推断」是工具和看图模型的判断，依据写在每镜文件的「判断依据」里，两者对不上时以截图为准。",
-          "- What is “seen” can be checked against the frames; what is “inferred” is the tools' and image readers' judgement, with the basis in each shot file. When they disagree, trust the frames.")]
+    L += ["", T("## 读法", "## How to read"), ""] + [f"- {x}" for x in _legend()]
     return "\n".join(L)
 
 
@@ -493,7 +437,7 @@ def _overview(b: dict, files: list[tuple[str, str, str, int]]) -> str:
 
 def write(b: dict, out: Path) -> Path:
     """Write the package into `out` (the breakdown's output directory). Returns the entry file."""
-    from .report import _unit_of
+    from .report import _has_timing_report, _unit_of
 
     d = out / DIR
     if d.is_dir():
@@ -512,7 +456,7 @@ def write(b: dict, out: Path) -> Path:
     lines = [timeline_line(r, roles, units) for r in b["shots"]]
     body = "\n".join([T("# 时间线", "# Timeline"), ""] + _legend() + ["", f"```{BLOCK}"] + lines + ["```"])
     put(f"{DIR}/timeline.md", _sized({FORMAT: VERSION, "part": "timeline", "shots": len(lines)}, body),
-        T("时间线：一行一个镜头", "Timeline: one line per shot"), T("想知道某段讲什么、哪镜要复核、某镜怎么做", "what a stretch says, which shots need review, how a shot was made"))
+        T("时间线：一行一个镜头", "Timeline: one line per shot"), T("逐镜查看内容、动作、转场和对应的复刻单元", "shot content, motion, transitions and matching remake units"))
     scenes = _scenes(b)
     if scenes:
         put(f"{DIR}/scenes.md", _scenes_md(scenes), T("场景：长视频的分段", "Scenes: the parts of a long video"),
@@ -535,7 +479,7 @@ def write(b: dict, out: Path) -> Path:
         (d / "shots" / f"{_shot_name(r['index'])}.md").write_text(text, encoding="utf-8")
         shot_tokens += tokens(text)
     files.append((f"{DIR}/shots/*.md", T("逐镜细节，token 是每个文件的平均值", "Per-shot detail, tokens per file on average"),
-                  T("核实某一镜：看得到的、推断和依据、提示词、帧图", "checking one shot: what is seen, the inference and its basis, prompts, frames"),
+                  T("查看单镜的画面、动作、提示词和帧图", "picture, motion, prompts and frames for a shot"),
                   shot_tokens // max(1, len(b["shots"]))))
     if (out / "breakdown.json").is_file():
         files.append(("breakdown.json", T("完整原始数据", "Full raw data"), T("程序读取；模型一般不用打开", "for programs; a model rarely needs it"),
@@ -546,7 +490,6 @@ def write(b: dict, out: Path) -> Path:
             ("stems/", T("人声、配乐、音效分轨", "voice, music and effects stems"), T("听声音、复刻配音配乐", "listening, remaking the sound")),
             ("sfx/", T("每处音效的试听片段", "a clip of each sound effect"), T("找同款音效", "finding matching effects")),
             ("packaging/", T("字幕文件、包装时间轴、贴纸截图", "subtitle files, packaging timeline, sticker frames"), T("复刻字幕和包装", "remaking subtitles and packaging")),
-            ("moments/", T("特殊时刻的关键帧、揭秘图和慢放短片", "key frames, step diagrams and slow-motion clips of special moments"), T("看魔术揭秘和关键瞬间", "checking reveals and key moments")),
             ("frames/", T("画面场景：每场景原尺寸帧、画上去那一层的抠图和采样点、测量值", "picture scenes: full-size frames, the drawn layer cut out and sampled, measurements"),
              T("复刻代码渲染画面", "remaking rendered pictures")),
             ("audio.png", T("声音波形和节拍图", "waveform and beat chart"), T("看节奏", "seeing the rhythm"))):
@@ -554,6 +497,8 @@ def write(b: dict, out: Path) -> Path:
             continue
         if (out / rel.rstrip("/")).exists():
             files.append((rel, what, when, 0))
+    if _has_timing_report(out):
+        files.append(("timing.html", T("耗时与诊断", "Timing and diagnostics"), T("查看本次运行记录", "review this task"), 0))
     entry = out / ENTRY
     card = _card(b, scenes=len(scenes), transcript=transcript_rel)
     entry.write_text(_front(card, _overview(b, files)), encoding="utf-8")

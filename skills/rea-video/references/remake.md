@@ -2,6 +2,8 @@
 
 # 复刻
 
+> 旧任务兼容资料。新任务按 [当前复刻流程](../SKILL.md) 整片编排 Seedance 2.5 提示词，保留动作、声音和运镜信息。下文的来源分类、分流拍摄和其他工具仅用于理解旧版文件。
+
 复刻方式和使用条件见 `remake-tools.md`。用户选定方式后，再看对应的操作说明（`capsule-cinema.md`、`chatcut.md`、`doubao.md`、`code-render.md`、`diy.md`）。
 
 ## 照着做

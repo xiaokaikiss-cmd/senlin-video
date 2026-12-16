@@ -7,8 +7,8 @@ seen through and a still stretch costs few tiles. Every gap between two tiles ge
 block in the next round, at a larger tile size: frames picked where the picture changes most, about every frame
 through a transition; a transition the overview already showed closely, and a gap between two neighbouring frames
 (nothing more to see), are not zoomed. Blocks are packed onto as few sheets as fit; sheets of a round are independent, so they can be
-answered in parallel. At most three rounds. Then every shot is shown once at the closer size: its key frames are
-picked and named, and how its picture was made is judged there, where the texture can be seen.
+answered in parallel. At most three rounds. Shots with complex motion get a closer pass to pick and name key
+frames. Other shots keep their measured key frames and still appear in the subsequent visual review.
 
 Every sheet is filled up to the size a model reads without shrinking it (SHEET_SIDE, SHEET_PIX): an image costs
 about its pixel count, so the tile size, not the number of images, sets what a look costs.
@@ -18,7 +18,7 @@ and `criteria`; an answer is the chosen option and its probabilities (`"cut .9"`
 continuations and shots that need no change are left out of the answer, so an answer stays a few dozen tokens.
 
 The result, survey/timeline.json, holds the scene changes (time, frame, kind, span of the transition, who found
-it, probability), the stretches where a lot happens inside one shot, each shot's key frames and look, and the change
+it, probability), the stretches where a lot happens inside one shot, each shot's key frames, and the change
 curve of the whole video (the rhythm). decompose reads it to split the shots and to pick each shot's key frames."""
 from __future__ import annotations
 
@@ -27,12 +27,13 @@ import json
 import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Collection
 
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .classify import LABELS
 from .media import VideoInfo, iter_frames, video_info
 from .shots import FrameTrack, Shot
 from .util import fmt_time, read_json, write_json
@@ -86,12 +87,8 @@ KEY_ROLES = {
 }
 DETAIL_INSTRUCTIONS = """你是动画原画师，在挑关键帧。图里每一块是一个镜头（标题写着 shot 编号和时间），格子是它的候选帧，左上角是格子编号（时间在 state 里）。
 关键帧 = 用最少的帧把这段画面定下来，其余帧都能从它们插值出来：状态的起点、终点和转折点，不是"变了多少就取一张"。
-格子多的镜头是工具认为动作多、要挑的；只有一两格的镜头一般直接接受。
-
-按 JEV 格式回答，只回 JSON，不写解释：{"look": "code_render .9", "shots": {"shot_001": {...}, ...}}
-- look：这张图上多数镜头的底层画面是怎么做出来的，从 looks 里选，写一次；个别镜头不一样，在那个镜头里写 "look": "ai_video .7"。
-  这一步格子比总览大，看清楚质感：手绘描边是否逐帧抖动、纹理是否闪烁、物理是否合理、是不是同一套矢量风格。
-- 候选帧已经够用、look 也和整张一样的镜头不用写（等于接受）。
+按 JEV 格式回答，只回 JSON。已看完就写 "filled": true，只列需要调整的镜头。
+- 候选帧已经够用的镜头省略。全部接受时写 {"filled": true, "shots": {}}。
 - 要改的镜头写 frames 和 missing：frames 只写是关键帧的格子，"格子编号": "角色 概率"，例如 {"02": "extreme .8", "05": "enter"}，
   角色从 roles 里选；missing 写漏了关键帧的相邻两格，例如 ["03-04"]（动作在两格之间转折了、有元素一闪而过）。
 - 第一格一般是 first；动作的转折和极值最重要，宁多勿漏。"""
@@ -102,18 +99,11 @@ gap 编号写成 段编号.NN，例如 r2_01.03 是这一段第 03 格和第 04 
 例如 {"r2_03": "00 螺旋, 05 粒子圈, 11 向日葵"}；只有一个场景就写一个。再按它填 gaps：每换一次东西，换的那几个 gap 写 cut / transition。
 
 """
-SOURCE_CRITERIA = {
-    "live_action": "真实摄像机 / 手机实拍", "ai_video": "AI 生成视频（形变、纹理闪烁、物理不合理）", "avatar": "数字人口播",
-    "cg_3d": "3D 渲染（Blender / C4D / UE，几何干净、光影一致）",
-    "code_render": "代码 / 模板渲染：MG 动效、矢量图形、粒子、图表、按参数生成的动画（含手绘质感的矢量动画）",
-    "screen_capture": "录屏 / 截图", "still_motion": "一张静图推拉", "static_hold": "静帧", "anim_2d": "2D 逐帧手绘 / 骨骼动画",
-    "stop_motion": "定格动画（实物逐帧拍）", "film_footage": "剪进来的影视片段",
-}
 KINDS = {"cut": "硬切", "dissolve": "叠化", "morph": "形变：上一画面的图形直接变成下一画面", "zoom": "推进 / 拉出进入新画面",
          "wipe": "划像", "slide": "推移", "whip": "甩镜", "fade": "经黑场 / 白场", "match": "匹配剪辑（形状或动作接上）",
          "effect": "其他转场特效"}
 
-INSTRUCTIONS = """你是视频节奏审阅员。这一步只找镜头怎么切分：有多少个镜头 / 场景、在哪里换、怎么换；不判断画面是怎么做出来的（后面逐镜细看时再判断）。
+INSTRUCTIONS = """你是视频节奏审阅员。这一步只找镜头怎么切分，有多少个镜头 / 场景、在哪里换、怎么换。
 图里是按时间排开的帧，格子故意很小，够分辨场景就行；每格左上角是编号（时间在 state.times 里）。格子不是等距的：画面变化多的地方密，
 平稳的地方稀。格子之间叫 gap，
 编号 gNN 表示第 NN 格和下一格之间。格子底部的橙色条是这段里画面变化有多大（越长越大），右边红色竖线表示切镜检测器在这段里找到了切点。
@@ -507,8 +497,7 @@ def zoom_tasks(video: str, info: VideoInfo, track: FrameTrack, shots: list[Shot]
 
 
 DETAIL_CANDIDATES = 10     # candidate frames of a shot worth asking about (one row of detail tiles)
-DETAIL_PLAIN = 2           # frames shown of the other shots (first and last change): enough to judge how they were made
-DETAIL_MIN_S = 1.5         # shorter shots keep the tool's key frames: shown, not asked about
+DETAIL_MIN_S = 1.5         # shorter shots keep the tool's key frames
 DETAIL_MIN_KEYS = 4        # ... and so do shots where the tool finds fewer key frames (little happens)
 
 
@@ -528,23 +517,20 @@ def _candidates(track: FrameTrack, a: int, z: int, busy: list[list[float]]) -> l
 
 def detail_tasks(video: str, info: VideoInfo, track: FrameTrack, sdir: Path, spans: list[tuple[int, int]],
                  busy: list[list[float]]) -> list[dict]:
-    """Every shot once, at the closer tile size: the candidate key frames of the shots worth asking about, a few key
-    frames of the others; short shots share a row. One answer per sheet: the key frames, and how the picture was made
-    (the sheet's usual look once, shots that differ on their own)."""
+    """Only render shots needing key-frame selection. Keep original shot numbers across skipped rows."""
     tw, _ = tile_size(info, "detail")
     blocks: list[tuple[str, Image.Image]] = []
-    rows_meta: list[tuple[str, list[float], list[int], bool]] = []
+    rows_meta: list[tuple[str, list[float], list[int]]] = []
     for k, (a, z) in enumerate(spans, start=1):
         idx = _candidates(track, a, z, busy)
-        ask = idx is not None
-        if not ask:
-            idx = key_frames(track, a, z, [tuple(x) for x in busy], max_n=DETAIL_PLAIN)
+        if idx is None:
+            continue
         times = [round(_t(track, i), 3) for i in idx]
         sid = f"shot_{k:03d}"
         grid = _grid(_grab(video, info, times, width=tw), [f"{j:02d}" for j in range(len(times))],
                      [0.0] * len(times), [False] * len(times), cols=_cols(tw, len(times)), tile_w=tw)
         blocks.append((f"{sid} {fmt_time(times[0])}", grid))
-        rows_meta.append((sid, times, idx, ask))
+        rows_meta.append((sid, times, idx))
     tasks = []
     for p, rows in enumerate(_pack([im for _, im in blocks]), start=1):
         tid = f"kf_{p:02d}"
@@ -552,22 +538,21 @@ def detail_tasks(video: str, info: VideoInfo, track: FrameTrack, sdir: Path, spa
         ks = [k for r in rows for k in r]
         tasks.append({"id": tid, "stage": "detail", "images": [f"survey/detail/{tid}.jpg"], "instructions": DETAIL_INSTRUCTIONS,
                       "state": {"shots": {rows_meta[k][0]: rows_meta[k][1] for k in ks},
-                                "pick_key_frames": [rows_meta[k][0] for k in ks if rows_meta[k][3]]},
-                      "questions": {"look": {"type": "choice", "per": "sheet, a shot may differ", "criteria": SOURCE_CRITERIA},
-                                    "shots": {"type": "per_shot", "frames": {"type": "choice", "per": "tile", "criteria": KEY_ROLES},
+                                "pick_key_frames": [rows_meta[k][0] for k in ks]},
+                      "questions": {"shots": {"type": "per_shot", "frames": {"type": "choice", "per": "tile", "criteria": KEY_ROLES},
                                               "missing": {"type": "multi_choice", "instructions": "漏了关键帧的相邻两格，写成 \"03-04\""}}},
-                      "answer_template": {"look": None, "shots": {}},
+                      "answer_template": {"shots": {}},
                       "_frames": {rows_meta[k][0]: rows_meta[k][2] for k in ks}})
     return tasks
 
 
 def _look(v) -> dict | None:
-    """"code_render .9" or {"answer", "p"} -> {"answer", "p"}; None when it is not one of the looks."""
+    """Support source votes in saved pre-0.1.2 survey answers, with no such question on new sheets."""
     if isinstance(v, str):
-        ans, _, p = _short(v, SOURCE_CRITERIA)
+        ans, _, p = _short(v, LABELS)
         return {"answer": ans, "p": {ans: p}} if ans else None
-    if isinstance(v, dict) and v.get("answer") in SOURCE_CRITERIA:
-        p = {k: float(x) for k, x in (v.get("p") or {}).items() if k in SOURCE_CRITERIA and isinstance(x, (int, float))}
+    if isinstance(v, dict) and v.get("answer") in LABELS:
+        p = {k: float(x) for k, x in (v.get("p") or {}).items() if k in LABELS and isinstance(x, (int, float))}
         tot = sum(p.values())
         return {"answer": v["answer"], "p": {k: round(x / max(tot, 1.0), 3) for k, x in p.items()} if tot > 0 else {v["answer"]: 1.0}}
     return None
@@ -575,7 +560,7 @@ def _look(v) -> dict | None:
 
 def _clean_shot(v) -> dict:
     """One shot's answer: "accept" (or nothing) = the tool's key frames; else frames {tile: role}, missing ["03-04"]
-    and look (when it differs from the sheet's). Roles and looks may be written short: "extreme .7", "ai_video .6"."""
+    plus an optional source from legacy answers. Roles may be written short, e.g. "extreme .7"."""
     keep = {"accept": True, "frames": {}, "missing": []}
     if isinstance(v, str):
         lk = _look(v)
@@ -583,7 +568,7 @@ def _clean_shot(v) -> dict:
     if not isinstance(v, dict) or v.get("accept"):
         return keep
     frames = {}
-    for k, x in (v.get("frames") or {}).items():
+    for k, x in v["frames"].items() if isinstance(v.get("frames"), dict) else ():
         if isinstance(x, str):
             ans, _, p = _short(x, KEY_ROLES)
             x = {"answer": ans, "p": {ans: p}} if ans else None
@@ -591,7 +576,7 @@ def _clean_shot(v) -> dict:
             p = {r: float(y) for r, y in (x.get("p") or {}).items() if r in KEY_ROLES and isinstance(y, (int, float))}
             frames[int(k)] = {"answer": x["answer"], "p": p or {x["answer"]: 1.0}}
     missing = []
-    for m in v.get("missing") or []:
+    for m in v["missing"] if isinstance(v.get("missing"), list) else ():
         try:
             i, j = (int(y) for y in str(m).split("-"))
             missing.append((min(i, j), max(i, j)))
@@ -610,13 +595,16 @@ def read_detail(path: Path) -> dict | None:
         got = read_json(path)
     except (OSError, ValueError):
         return None
-    if not isinstance(got, dict) or not (got.get("filled") or got.get("shots") or got.get("look")):
+    if not isinstance(got, dict) or not isinstance(got.get("shots", {}), dict):
         return None
-    return {"look": _look(got.get("look")), "by": got.get("by") or "",
-            "shots": {sid: _clean_shot(v) for sid, v in (got.get("shots") or {}).items()}}
+    shots = {sid: _clean_shot(v) for sid, v in got.get("shots", {}).items()}
+    look = _look(got.get("look"))  # old answers may include a source label
+    if not (got.get("filled") is True or shots or look):
+        return None
+    return {"look": look, "by": got.get("by") or "", "shots": shots}
 
 
-def _short(text: str, options: dict, kinds: dict | None = None) -> tuple[str | None, str | None, float]:
+def _short(text: str, options: Collection[str], kinds: dict | None = None) -> tuple[str | None, str | None, float]:
     """A short answer "transition zoom .85" -> (answer, kind, p). Options may be shortened to a unique prefix."""
     ans = kind = None
     p = 1.0
@@ -784,7 +772,7 @@ def _reset(sdir: Path) -> None:
 def run(video: str | Path, out: Path, track: FrameTrack, shots: list[Shot], info: VideoInfo | None = None,
         asker: Asker | None = None, workers: int = 4, detail: bool = True) -> dict:
     """Advance the survey as far as the answers allow. Stage 1 finds the scene changes (overview, then zoom rounds);
-    stage 2 picks each shot's key frames (one detail sheet per shot). With `asker` (a VLM) every task is answered
+    stage 2 picks key frames for complex shots. With `asker` (a VLM) every task is answered
     right away, the tasks of a round in parallel; without it the tasks waiting for an answer are returned, an agent
     fills their answer files (they are independent: several agents can work at once) and runs this again.
     Returns {"status": "done" | "waiting", "stage", "round", "waiting": [answer files], ...}."""
@@ -859,7 +847,7 @@ def run(video: str | Path, out: Path, track: FrameTrack, shots: list[Shot], info
             return run(video, out, track, shots, info, asker, workers, detail)
     timeline = build_timeline(track, shots, found, meta)
 
-    # ---- stage 2: key frames of every shot
+    # ---- stage 2: review complex motion, retain key frames for every shot
     bounds = [0, *[c["frame"] for c in timeline["cuts"]], track.n]
     spans = list(zip(bounds[:-1], bounds[1:]))
     if detail:
@@ -1113,8 +1101,9 @@ def vlm_asker(client, lang_note: str = "") -> Asker:
 
     def ask(task: dict, images: list[Path]) -> dict:
         q = {k: task[k] for k in ("state", "questions")}
+        hint = "shots 里按镜头编号填。" if task.get("stage") == "detail" else "gaps 里按 gap 编号填。"
         prompt = (f"{task['instructions']}\n\n{lang_note}\n请求：\n{json.dumps(q, ensure_ascii=False)}\n\n"
-                  f"只输出 JSON，形如 {json.dumps(task['answer_template'], ensure_ascii=False)}，gaps 里按 gap 编号填。")
+                  f"只输出 JSON，形如 {json.dumps(task['answer_template'], ensure_ascii=False)}，{hint}")
         got = client.ask_json(prompt, [(p, "image/jpeg") for p in images], max_tokens=budget)
         return got if isinstance(got, dict) else {}
     return ask

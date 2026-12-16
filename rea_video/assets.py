@@ -235,7 +235,7 @@ def material_summary(label: str, image_source: str | None, embedded: list[dict],
             continue
         kind = e.get("kind", "photo_or_image")
         desc = e.get("description", "")
-        if label in GENERATED_BASES or (label == "cg_3d" and kind in RENDER_REF_KINDS) or label in ("live_action", "film_footage"):
+        if label == "scene" or label in GENERATED_BASES or (label == "cg_3d" and kind in RENDER_REF_KINDS) or label in ("live_action", "film_footage"):
             # generated / modelled / filmed pixels: the product or person is something to supply as a reference
             # (for live action the whole frame is already real footage)
             # camera footage "in" a generated or filmed picture is not something a remake can be given

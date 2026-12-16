@@ -110,7 +110,13 @@ def script(b: dict) -> list[dict]:
 
     heard = [ln for ln in ((b.get("speech") or {}).get("lines") or []) if isinstance(ln, dict)]
     rows = []
-    for ln in ((w.get("narration") or {}).get("lines") or []):
+    # Legacy projects prioritised the whole-video reader. A routed transcript
+    # may instead come from the host or SenseVoice when the endpoint was silent.
+    route = b.get("audio_route")
+    if (b.get("speech") or {}).get("source") == "agent" and not heard:
+        return []  # Explicit confirmation of no dialogue. Do not turn visible text into speech.
+    narration = (w.get("narration") or {}) if not route or route.get("provider") == "whole_audio" else {}
+    for ln in narration.get("lines") or []:
         if isinstance(ln, dict) and _s(ln, "text"):
             rows.append({"start": ln.get("start"), "end": ln.get("end"), "speaker": _s(ln, "speaker", 20), "text": _s(ln, "text", 200)})
             how = _with_measured(_s(ln, "delivery", 60) or delivery_at(b, ln.get("start"), ln.get("end")), _heard_at(heard, ln), pause=False)
@@ -126,10 +132,17 @@ def script(b: dict) -> list[dict]:
         return rows
     for ln in ((b.get("speech") or {}).get("lines") or []):  # machine transcript: below the VLM's, above segment copy
         if isinstance(ln, dict) and _s(ln, "text"):
-            voice = _s(ln, "speaker", 8) if turns else ""
-            how = _with_measured(delivery_at(b, ln.get("start"), ln.get("end")), ln)
-            rows.append({"start": ln.get("start"), "end": ln.get("end"), "speaker": speaker_label(b, voice) if voice else "",
-                         "text": _s(ln, "text", 200), "source": "asr", **({"voice": voice} if voice else {}),
+            agent = b["speech"].get("source") == "agent"
+            if agent and turns:
+                from .speakers import speaker_at
+
+                voice = speaker_at(turns, ln["start"], ln["end"])
+            else:
+                voice = _s(ln, "speaker", 8) if turns else ""
+            name = _s(ln, "speaker", 20) if agent else ""
+            how = _with_measured(_s(ln, "delivery", 60) or delivery_at(b, ln.get("start"), ln.get("end")), ln)
+            rows.append({"start": ln.get("start"), "end": ln.get("end"), "speaker": name or (speaker_label(b, voice) if voice else ""),
+                         "text": _s(ln, "text", 200), "source": "agent" if agent else "asr", **({"voice": voice} if voice else {}),
                          **({"delivery": how} if how else {})})
     if rows:
         return rows

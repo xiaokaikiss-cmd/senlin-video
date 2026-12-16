@@ -25,16 +25,11 @@ import numpy as np
 
 from .media import extract_audio
 from .prosody import emotion_tag, event_tag
+from .speech_files import BASE_URL, MODEL_DIR, ARCHIVE_SHA256, MODEL_FILES, VAD_NAME, VAD_SHA256
 from .stems import models_dir
 from .util import ASR_LANGS, LOG, fetch, sha256_file
 
 SR = 16000
-BASE_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
-MODEL_DIR = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
-ARCHIVE_SHA256 = "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e"
-MODEL_FILES = ("model.int8.onnx", "tokens.txt")
-VAD_NAME = "silero_vad.onnx"
-VAD_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
 MAX_SENTENCE_S = 6.0  # a longer stretch is shown sentence by sentence
 MAX_LINE_S = 12.0  # a stretch of speech longer than this is split, so one line stays one subtitle-sized thought
 LANGS = ("zh", "en", "ja", "ko", "yue")
@@ -94,11 +89,21 @@ def _ensure_archive(model_dir: str, archive_sha256: str, files: tuple[str, ...],
                     with open(stage / name, "wb") as f:
                         while chunk := src.read(1 << 20):
                             f.write(chunk)
-            if d.exists():  # an incomplete earlier copy
-                for f in d.iterdir():
-                    f.unlink()
-                d.rmdir()
-            stage.replace(d)
+            try:
+                stage.replace(d)
+            except OSError:
+                if not d.is_dir():
+                    raise
+                # Another window may already be using the shared recognizer.
+                # Repair an incomplete cache without removing its working files.
+                for name in files:
+                    dest = d / name
+                    if not dest.is_file():
+                        try:
+                            (stage / name).replace(dest)
+                        except OSError:
+                            if not dest.is_file():  # a concurrent repair can win
+                                raise
         finally:
             arc.unlink(missing_ok=True)
             if stage.exists():

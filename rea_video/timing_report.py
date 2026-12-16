@@ -13,7 +13,7 @@ from statistics import median
 from . import timing_insights
 from .timing_html import _duration as duration, render
 
-_COMMAND = {"survey": "看图预览", "decompose": "拆解视频", "review": "准备看图复核", "apply-review": "并入复核",
+_COMMAND = {"audio": "合入听音与转写", "survey": "看图预览", "decompose": "拆解视频", "review": "准备看图复核", "apply-review": "并入复核",
             "moments": "分析特殊时刻", "frames": "提取场景", "stems": "音轨分离", "plan": "复刻方案", "pdf": "导出 PDF"}
 _GROUP = {"setup": "启动", "local": "本机", "model": "模型流程", "api": "接口", "download": "下载",
           "external": "外部程序", "queue": "等待调用名额", "response": "接口回复", "backoff": "等待", "wait": "并行等待", "report": "报告"}
@@ -24,7 +24,7 @@ _ERROR = {"dns": "域名解析失败", "tls": "加密连接或证书异常", "ti
           "process": "外部程序退出异常", "format": "数据格式异常", "other": "执行错误"}
 _STATUS = {"ok": "已完成", "error": "出错", "interrupted": "已中断"}
 _OPTIONS = {"use_vlm": "视觉模型", "ocr": "文字识别", "packaging": "剪辑包装", "stems": "音轨分离",
-            "speakers": "说话人分离", "asr": "语音转写", "survey": "模型预览", "whole_vlm": "整片判读", "moments": "特殊时刻"}
+            "speakers": "说话人分离", "asr": "允许本地转写", "agent_audio": "交给当前智能体听音", "survey": "模型预览", "whole_vlm": "整片判读", "moments": "特殊时刻"}
 _TAG = '<template id="senlin-timing-v1">'
 _MARKER = "<!doctype html>\n<!-- senlin-video timing v1 -->"
 
@@ -105,11 +105,16 @@ def _collect(logs):
         ts = datetime.fromisoformat(header["utc"])
         offset = max(0.0, (ts - start).total_seconds())
         cmd = _COMMAND.get(header["command"], "视频任务")
+        if header["command"] == "plan":
+            plan = next((e for e in reversed(events) if e.get("name") == "提示词编排"), {})
+            if plan.get("units"):
+                cmd = "复刻方案终稿" if plan["units"] == plan.get("ready") else (
+                    "复刻方案草稿" if not plan.get("ready") else "复刻方案部分完成")
         end = next((e for e in reversed(events) if e["event"] == "finish"), {})
         wall = end.get("t", last["t"])
         state = _STATUS.get(end.get("status"), "运行中或中途停止")
         if state == "已完成" and any(e.get("group") == "handoff" for e in events):
-            state = "等待看图"
+            state = "等待听音" if any(e.get("name") == "等待智能体听音" for e in events) else "等待看图"
         runs.append(dict(name=cmd, start_s=offset, seconds=wall, status=state, gap_s=max(0.0, offset - right)))
         right = max(right, offset + wall)
         pending = {}
@@ -264,6 +269,8 @@ def _diagnose(data, spans, notes):
         last = max(pending, key=lambda e: (e["group"] != "wait", e["start"]))
         recorded = "刚开始" if not last["duration_s"] else f"已记录 {duration(last['duration_s'])}"
         findings.append(f"「{_label(last)}」{recorded}，尚未记录结束。")
+    if data["status"] == "等待听音":
+        findings.append("等待智能体听音。无法收听时，运行本任务的 audio 命令，按选项补做本地转写。")
     if data["status"] == "等待看图":
         findings.append("程序在等待智能体看图。填好答案后在同一任务目录继续。")
     if data["status"] in ("已中断", "出错"):
@@ -338,7 +345,32 @@ def _diagnose(data, spans, notes):
 
 
 
-def summarize(logs):
+def _audio_result(data, notes):
+    """Show the final hearing route without copying the transcript or error text."""
+    for event in reversed(notes):
+        name = event.get("name")
+        if name == "等待智能体听音":
+            return
+        if name not in ("本地语音转写完成", "采用智能体听音结果", "沿用整片听音结果", "语音转写未完成"):
+            continue
+        if name == "语音转写未完成":
+            status, level = "转写未完成", "warn"
+            detail = ("本地语音识别组件未安装。" if event.get("unavailable") else "请检查音轨及本地语音模型是否就绪。")
+            detail += "可用 doctor 核对，修复后运行 audio 补做，不必重新拆片。"
+        else:
+            count = event.get("lines", 0)
+            status, level = (f"识别到 {count} 条台词" if count else "未转写出台词"), "ok"
+            if name == "本地语音转写完成":
+                engine = "SenseVoice" if event.get("sensevoice") else "Zipformer"
+                detail = ("已自动转用本地 " if event.get("fallback") else "使用本地 ") + engine + " 完成转写。"
+            else:
+                detail = name + "，未重复调用本地识别。"
+        data["checks"].append(dict(name="听音与台词", level=level, status=status, detail=detail))
+        data["facts"]["听音方式"] = detail
+        return
+
+
+def summarize(logs, out=None):
     data, spans, notes, samples = _collect(logs)
     data["task_id"] = logs[-1][0].get("task_id")
     data["steps"] = _rank(spans)
@@ -350,6 +382,19 @@ def summarize(logs):
     timing_insights.progress(data, spans, notes)
     timing_insights.assess(data, samples, spans, notes)
     _diagnose(data, spans, notes)
+    _audio_result(data, notes)
+    if out is not None:
+        from .timing_context import enrich
+        enrich(data, out, datetime.fromisoformat(logs[0][0]["utc"]).timestamp())
+        if data.get("gaps") and data["status"] == "已完成" and data["gap_s"] > data["active_s"]:
+            peak = data["gaps"][0]
+            longest = peak["parts"][0]
+            text = (f"最长交接是「{peak['name']}」，用时 {duration(peak['seconds'])}。"
+                    f"其中「{longest['name']}」占 {duration(longest['seconds'])}。")
+            data["findings"] = [x for x in data["findings"] if "两次命令之间没有" not in x
+                                and "前间隔 " not in x and "程序没有直接调用模型或下载" not in x]
+            priority = any(c["level"] in ("bad", "warn") for c in data["checks"])
+            data["findings"].insert(1 if priority else 0, text)
     return data
 
 
@@ -360,7 +405,7 @@ def write_report(out, log, *, live=False):
         with target.open("rb") as existing:
             if not existing.read(len(_MARKER)).startswith(_MARKER.encode("ascii")):
                 raise FileExistsError("timing.html already belongs to another document")
-    data = summarize(_session(log.parent, log))
+    data = summarize(_session(log.parent, log), out)
     embedded = _TAG + html.escape(json.dumps(data, ensure_ascii=False, allow_nan=False)) + "</template>"
     page = render(data).replace("<!doctype html>", _MARKER, 1).replace("</body>", embedded + "</body>")
     tmp = log.with_suffix(".tmp")
@@ -377,7 +422,7 @@ def _read(path):
     if path.is_dir():
         if not (path / "timing").is_dir() and (path / "timing.html").is_file():
             return _read(path / "timing.html")
-        return summarize(_session(path / "timing"))
+        return summarize(_session(path / "timing"), path)
     if path.suffix.lower() == ".jsonl":
         return summarize([list(_events(path))])
     body = path.read_text(encoding="utf-8")
@@ -426,6 +471,9 @@ def describe(paths):
             lines.append(f"记录至 {d['updated']} · {progress['current']}")
             lines.extend(f"{row['name']} · {row['done']}/{row['total']} {row['unit']}" for row in progress["counts"])
         lines.extend(d["findings"])
+        for g in d.get("gaps", []):
+            lines.append(f"  {g['name']} · {duration(g['seconds'])} · " +
+                         "，".join(f"{p['name']} {duration(p['seconds'])}" for p in g["parts"]))
         lines.extend(f"{row['name']} · {row['status']} · {row['detail']}" for row in d.get("checks", ()))
         lines.extend("注意 · " + item for item in d["issues"])
         lines.extend(f"{k} · {v}" for k, v in d["facts"].items())

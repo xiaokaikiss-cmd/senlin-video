@@ -8,12 +8,11 @@ import re
 import sys
 from pathlib import Path
 
-from .util import ASR_LANGS, LOG, OCR_LANGS, load_env_files, read_json, setup_logging, read_image, write_json
+from .util import ASR_LANGS, LOG, OCR_LANGS, load_env_files, read_json, setup_logging, read_image
 from .i18n import LANGS, T, U, set_lang, set_ui_lang
 from .classify import LABELS
 from .diagnostics import measured, network_config, note, record, span
-from .task_dirs import new_task, output_info
-from .vlm import vlm_note
+from .task_dirs import new_task, output_info, task_id
 
 
 
@@ -74,8 +73,8 @@ def _vlm_client(out: Path):
 
     client = make_client(out / "vlm_cache")
     if client is None:
-        raise SystemExit(U("rea-video: --vlm 需要 GEMINI_API_KEY，或 REA_VLM_BASE_URL / REA_VLM_API_KEY / REA_VLM_MODEL",
-                           "rea-video: --vlm needs GEMINI_API_KEY, or REA_VLM_BASE_URL / REA_VLM_API_KEY / REA_VLM_MODEL"))
+        raise SystemExit(U("rea-video: --vlm 需要 REA_GEMINI_MODEL 和 GEMINI_API_KEY，或 REA_VLM_BASE_URL / REA_VLM_API_KEY / REA_VLM_MODEL",
+                           "rea-video: --vlm needs REA_GEMINI_MODEL and GEMINI_API_KEY, or REA_VLM_BASE_URL / REA_VLM_API_KEY / REA_VLM_MODEL"))
     return client
 
 
@@ -105,15 +104,16 @@ def cmd_decompose(args) -> int:
     b = decompose(args.video, out, use_vlm=use_vlm, whole_vlm=not args.no_whole, ocr=not args.no_ocr,
                   workers=args.workers, engine=args.engine, platform_meta=meta, stems=stems,
                   packaging=not args.no_packaging, lang=lang, asr=not args.no_asr, max_shots_vlm=max(1, args.max_vlm_shots),
-                  speakers=not args.no_speakers, survey=not args.no_survey, moments=not args.no_moments)
-    res = {**output_info(out), "verdict": b["summary"]["verdict"], "shots": b["summary"]["shots"],
-           "confidence": b["summary"]["confidence"], "vlm": b["summary"]["vlm"], "report": str(out / "report.html")}
-    unseen = [s["id"] for s in b["shots"] if (s.get("base") or {}).get("uncertain") and not (s.get("vlm") or s.get("review"))]
-    if unseen:
-        res["next"] = U(f'{len(unseen)} 个镜头待确认。能看图的 agent 先跑 rea-video review "{out}" 看图，用 apply-review 并入，再回答是不是 AI。看不了图就配 VLM 后加 --vlm 和 -o 指定本次 out 重跑。',
-                        f'{len(unseen)} shots need visual confirmation. Run rea-video review "{out}", '
-                        "inspect the frames and run apply-review before answering whether they are AI. "
-                        "If you cannot see images, configure a VLM and rerun with --vlm and -o set to the returned out directory.")
+                  speakers=not args.no_speakers, survey=not args.no_survey, moments=False,
+                  agent_audio=args.agent_audio)
+    res = {**output_info(out), "shots": b["summary"]["shots"], "audio": b.get("audio_route"),
+           "vlm": b["summary"]["vlm"], "report": str(out / "report.html")}
+    if (b.get("audio_route") or {}).get("status") == "waiting":
+        res["next"] = U(f'听取指定音轨后填写音频模板，无法听取时留空。运行 rea-video audio "{out}"。',
+                        f'Fill the audio template if audible, otherwise leave blank. Run rea-video audio "{out}".')
+    elif b.get("shots"):
+        res["next"] = U(f'运行 rea-video review "{out}" 补充人物、动作、构图和运镜。',
+                        f'Run rea-video review "{out}" to review subjects, action, framing and camera movement.')
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0
 
@@ -145,65 +145,6 @@ def cmd_survey(args) -> int:
         res["next"] = U("运行 rea-video decompose，用 -o 指定这次返回的 out，不再传 --out-root。沿用切点、关键帧和节奏。",
                         "Run rea-video decompose with -o set to the returned out directory. Omit --out-root to reuse the cuts, key frames and rhythm.")
     print(json.dumps(res, ensure_ascii=False, indent=1))
-    return 0
-
-
-def cmd_moments(args) -> int:
-    """Special moments, coarse to fine: the stretches from the words and an overview, then the key frames of each."""
-    import shutil
-
-    from . import moments as mo
-    from .memory import pref
-    from .pipeline import finalize
-
-    out = Path(args.out_dir)
-    b = read_json(out / "breakdown.json")
-    set_lang(b.get("lang", "zh"))
-    if args.redo and (out / "moments").is_dir():
-        shutil.rmtree(out / "moments")
-        b.get("moments", {}).pop("items", None)
-        if "moments" in b:
-            b["moments"]["status"] = "pending"
-    m = b.setdefault("moments", {})
-    track = None
-    if ("hints" not in m or "measured" not in m) and Path(b["source"]["path"]).is_file():
-        from .media import video_info
-        from .shots import build_track
-
-        track = measured("构建帧轨迹", build_track, b["source"]["path"],
-                         measured("读取视频信息", video_info, b["source"]["path"]))
-    if "hints" not in m:
-        voc = out / "stems" / "vocals.wav"
-        m.update(genre=mo.genre(b), status="pending",
-                 hints=mo.hints((b.get("speech") or {}).get("lines") or [], voc if voc.is_file() else None, track, b["source"]["duration"]))
-    if "measured" not in m and track is not None:  # a breakdown from before the frame measurements
-        fps = float(b["source"].get("fps") or track.fps or 30.0)
-        skips = [(int(round(s["transition"]["start"] * fps)), int(round(s["transition"]["end"] * fps)))
-                 for s in (b.get("shots") or [])[1:] if s.get("transition")]
-        m["measured"] = measured("检测特殊时刻", mo.measured, track, [s["start_frame"] for s in (b.get("shots") or [])[1:]], skip=skips)
-    asker = None
-    if args.vlm or (pref("vlm") == "on" and not args.no_vlm):
-        _check_vlm_config()
-        from .vlm import prompt_lang_note
-
-        asker = mo.vlm_asker(_vlm_client(out), prompt_lang_note())
-    with span("判读特殊时刻", group="model" if asker else "local"):
-        res = mo.run(b, out, asker=asker)
-    if res["status"] == "waiting":
-        note("等待特殊时刻看图", group="handoff")
-        res["next"] = T("看 images 里的图，按 tasks 里的说明把答案写进 waiting 里的文件（filled 改成 true），再运行同一条命令",
-                        "look at the images, answer as the task says into the waiting file (set filled to true), then run the same command again")
-        write_json(out / "breakdown.json", b, compact=True)
-        print(json.dumps(res, ensure_ascii=False, indent=1))
-        return 0
-    finalize(b, out)
-    from .moments import summary_line
-
-    print(summary_line(b) or T("没有找到特殊时刻", "No special moments found"))
-    for it in b["moments"].get("items") or []:
-        f = it.get("files") or {}
-        print(f"  {it['id']}: " + " ".join(f[k] for k in ("strip", "slow", "reveal", "clip") if f.get(k)))
-    print(T("报告「特殊时刻」一节和 video/moments.md 已更新", "The report's “Special moments” section and video/moments.md are updated"))
     return 0
 
 
@@ -248,11 +189,8 @@ def cmd_apply_review(args) -> int:
         print(U(f"跳过 {p}", f"skipped {p}"))
     if log.get("unanswered"):
         print(U(f"没作答、已跳过 {len(log['unanswered'])} 个镜头", f"skipped {len(log['unanswered'])} unanswered shots"))
-    changed = [(r["id"], log["before"][r["id"]], r["base"]["label"]) for r in b["shots"]
-               if r["id"] in log["before"] and log["before"][r["id"]] != r["base"]["label"]]
-    print(U(f"已并入 {len(log['applied'])}/{len(b['shots'])} 个镜头；改判 {len(changed)} 个", f"merged {len(log['applied'])}/{len(b['shots'])} shots, {len(changed)} changed") +
-          (U("：", ": ") + ", ".join(f"{i} {a}→{c}" for i, a, c in changed) if changed else ""))
-    print(U("结论: ", "Verdict: ") + b['summary']['verdict'])
+    print(U(f"已并入 {len(log['applied'])}/{len(b['shots'])} 个镜头的复刻信息",
+            f"Merged remake details for {len(log['applied'])}/{len(b['shots'])} shots"))
     print(f"VLM: {b['summary']['vlm']}")
     if log.get("packaging"):
         print(U("已并入包装复核：", "Merged packaging review: ") + ", ".join(f"{k} {n}" for k, n in log["packaging"].items()))
@@ -649,63 +587,23 @@ def cmd_summary(args) -> int:
     """Compact, agent-friendly view of a breakdown (instead of reading the whole JSON)."""
     from .i18n import T, join
 
+    from .vlm import vlm_note
     b = read_json(Path(args.breakdown))
     set_lang(b.get("lang", "zh"))
     s = b["summary"]
     lines = [f"{b['source']['filename']} | {b['source']['duration']}s {b['source']['width']}x{b['source']['height']} {b['source']['fps']}fps",
-             f"{T('结论', 'Verdict')}: {s['verdict']}", f"{T('置信度', 'Confidence')}: {s['confidence']}", f"VLM: {s.get('vlm') or vlm_note(b['analysis']['vlm'])}", ""]
+             f"{T('分镜', 'Shots')}: {len(b['shots'])}", f"VLM: {s.get('vlm') or vlm_note(b['analysis']['vlm'])}", ""]
     from . import narrative
 
     steps = narrative.beats(b)
     if steps:
         lines[-1:-1] = [T("叙事线", "Narrative") + ": " + " → ".join(
             f"#{s['shots'][0]}" + (f"-{s['shots'][-1]}" if len(s['shots']) > 1 else "") + f" {s['role_zh'] or (s['points'] or ['?'])[0][:16]}" for s in steps)]
-    vc = b.get("video_context") or {}
-    if vc.get("transcoded"):
-        lines.append(T("平台转码: {p}（噪声类证据失效；原生 30fps 无重复帧: {n}）", "Platform transcode: {p} (noise evidence unusable; native 30fps without duplicate frames: {n})",
-                       p=join(vc.get("platform", [])), n=vc.get("native30")))
-    prov = b.get("provenance", {})
-    if prov.get("aigc") or prov.get("hints"):
-        lines.append(f"{T('元数据', 'Metadata')}: aigc={prov.get('aigc')} hints={prov.get('hints')}")
     from .aspects import shot_text
-    from .memory import hint_for, patterns
-
-    pats = patterns()
-    low_n = sum(r["base"]["confidence"] < 0.6 for r in b["shots"])
-    mark_low = low_n <= len(b["shots"]) / 2  # when most shots are low, one line says so instead of a tag on every row
-    if not mark_low:
-        sure = [str(r["index"]) for r in b["shots"] if r["base"]["confidence"] >= 0.6]
-        lines.append(T("低置信: {n}/{m} 镜置信度 <0.6，都要复核", "Low confidence: {n}/{m} shots below 0.6, review them all", n=low_n, m=len(b["shots"]))
-                     + (T("（只有 #{s} 不用）", " (all but #{s})", s=",".join(sure)) if sure else ""))
-    notes: list[str] = []  # the same "待确认" sentence repeats across shots: number it, print each once below the table
-
-    def note_ref(text: str) -> str:
-        if text not in notes:
-            notes.append(text)
-        return T("待确认{i}", "open question {i}", i="①②③④⑤⑥⑦⑧⑨⑩"[notes.index(text)] if notes.index(text) < 10 else f"({notes.index(text) + 1})")
-
     for r in b["shots"]:
-        base = r["base"]
-        alt = next((kv for kv in sorted(base["probs"].items(), key=lambda kv: -kv[1]) if kv[0] != base["label"]), ("-", 0.0))
-        det = r["deterministic"]["probs"]
-        past = None if base["decided_by"] == "user" or r.get("review") else hint_for(max(det, key=det.get), pats)  # looked at: settled
-        mat = (r.get("material") or {}).get("origin_zh", "")
-        second = T("(用户纠正)", "(user correction)") if base["decided_by"] == "user" else T("(次选 {l} {p:.2f})", "(runner-up {l} {p:.2f})", l=alt[0], p=alt[1])
-        lines.append(f"#{r['index']:>2} {r['start']:7.2f}-{r['end']:7.2f} {base['label']:<14} {base['confidence']:.2f} {second} "
-                     f"| {T('素材', 'material')}:{mat} | {T('叠加', 'overlays')}:{','.join(sorted({l['kind'] for l in r.get('layers', [])})) or '-'} | {r['features'].get('camera')}"
-                     + (T("  ← 低置信，需要复核", "  ← low confidence, review it") if mark_low and base["confidence"] < 0.6 else "")
-                     + (f"  ← {note_ref(base['uncertain'])}" if base.get("uncertain") else "")
-                     + (T("  ← 有分歧：{d}", "  ← disputed: {d}", d=base["disputed"]) if base.get("disputed") else "")
-                     + (T("  ← 用户纠正过素材来源", "  ← material origin corrected by the user") if (r.get("material") or {}).get("user_corrected") else "")
-                     + (f"  ← {past}" if past else "")
-                     + (f" | {shot_text(r, brief=True)}" if r["base"]["label"] in ("live_action", "avatar") and shot_text(r, brief=True) else "")
-                     + (T(" | 动效 {n} 个，元素截图 {f}", " | {n} motion events, element crops {f}", n=len(r["motion"].get("events", [])),
-                          f=r["motion"]["elements_sheet"]) if r["base"]["label"] in ("code_render", "screen_capture")
-                        and (r.get("motion") or {}).get("elements_sheet") else ""))
-    if notes:
-        lines += [f"{note_ref(n)}: {n}" for n in notes]
-    if s.get("aspects"):
-        lines += [""] + s["aspects"]
+        view = r.get("review") or r.get("vlm") or {}
+        details = [view.get("description"), shot_text(r, brief=True), (r.get("motion") or {}).get("elements_sheet")]
+        lines.append(f"#{r['index']} {r['start']:.2f}–{r['end']:.2f}s | " + " | ".join(x for x in details if x))
     from .entities import cast
 
     c = cast(b)
@@ -721,8 +619,6 @@ def cmd_summary(args) -> int:
         lines += ["", f"{T('人声', 'Voice')}: {a.get('voice', {}).get('present')} ({a.get('voice', {}).get('ratio')}) | {T('音乐', 'Music')}: {mu.get('present')} "
                       f"{(T('无明显节拍', 'no beat') if mu.get('no_beat') else (str(mu['tempo_bpm']) + 'BPM' if mu.get('tempo_bpm') is not None else ''))} {(mu.get('key') or {}).get('tonic', '')}{(mu.get('key') or {}).get('mode', '')} | "
                       f"{T('音效', 'SFX')}: {_sfx_count(b)} | {T('卡点', 'beat-synced')}: {a.get('beat_synced_edit')}"]
-        if (b.get("sound_sources") or {}).get("summary_zh"):
-            lines.append(f"{T('声音来源', 'Sound sources')}: " + b["sound_sources"]["summary_zh"])
         if (b.get("stems") or {}).get("ok"):
             lines.append(T("音轨: stems/original.wav（原声） stems/vocals.wav（人声） stems/music.wav（配乐）",
                            "Stems: stems/original.wav (original) stems/vocals.wav (voice) stems/music.wav (music)"))
@@ -736,14 +632,6 @@ def cmd_summary(args) -> int:
                          + T("（截图在 packaging/）", " (crops under packaging/)"))
         if pk.get("files"):
             lines.append(f"{T('包装文件', 'Packaging files')}: " + " ".join(pk["files"].values()))
-    from .moments import summary_line
-
-    ml = summary_line(b)
-    if ml:
-        lines += ["", ml, T("（关键帧和片段在 moments/，说明见 video/moments.md）", "(key frames and clips under moments/, see video/moments.md)")]
-    elif (b.get("moments") or {}).get("status") == "pending" and b["moments"].get("genre") in ("magic", "drama"):
-        lines += ["", T("特殊时刻: 还没找（`rea-video moments <目录>`）", "Special moments: not looked for yet (`rea-video moments <dir>`)")
-                  + (T("；这是魔术视频，建议找", "; a magic video: worth doing") if b["moments"].get("genre") == "magic" else "")]
     print("\n".join(lines))
     return 0
 
@@ -866,6 +754,11 @@ def cmd_plan(args) -> int:
     print(T("模型资料：{src}，核实于 {d}", "Model facts: {src}, checked {d}", src=T("本地补充", "local addition") if m.get("local") else T("能力地图", "capability map"), d=v.get("date") or "?"))
     from .generation import check_lines
 
+    units = plan.get("units") or []
+    prompts = plan.get("prompts") or {}
+    ready = sum(bool(prompts.get(u["id"])) for u in units)
+    note("提示词编排", group="result", units=len(units), ready=ready)
+    args.finalized = bool(units) and ready == len(units)
     cs = plan.get("checks") or []
     if cs:
         print(T("方案检查：", "Plan checks:"))
@@ -995,7 +888,7 @@ def _task_output(parser):
 
 def _run(args):
     # Start before loading the env file so even early configuration failures leave evidence.
-    if args.cmd == "timing":
+    if args.cmd in ("timing", "deliver"):
         return args.func(args)
     if args.cmd in ("survey", "decompose", "stems"):
         # Allocate before configuration and timing, including on runs that fail before decoding.
@@ -1006,20 +899,93 @@ def _run(args):
             return 2
         args.out = str(out)
         LOG.info("%s %s", U("任务目录", "Task directory"), out)
-    elif args.cmd in ("review", "apply-review", "moments", "frames", "plan", "pdf"):
+    elif args.cmd == "audio":
+        out = Path(args.out)
+    elif args.cmd in ("review", "apply-review", "frames", "plan", "pdf"):
         out = Path(args.out_dir)
     else:
         _env(args)
         return args.func(args)
-    with record(out, args.cmd) as run:
-        with span("读取配置", group="setup"):
-            _env(args)
-            network_config()
-        code = args.func(args)
-        if code and run is not None:
-            note("命令未成功完成", group="result", returncode=code)
-            run.status = "error"
-        return code
+    # A missed diagnostic event must never break the video job.
+    out = out.expanduser().resolve()
+    try:
+        with record(out, args.cmd) as run:
+            with span("读取配置", group="setup"):
+                _env(args)
+                network_config()
+            if run is not None and args.cmd not in ("stems", "frames", "pdf"):
+                from .diagnostics import monitor
+                from .memory import pref
+                direct = (getattr(args, "vlm", False) or getattr(args, "rewrite_prompts", False)
+                          or (hasattr(args, "no_vlm") and not args.no_vlm and pref("vlm") == "on"))
+                monitor(out, model_used=direct)
+                run.watching = True
+            code = args.func(args)
+            if code and run is not None:
+                note("命令未成功完成", group="result", returncode=code)
+                run.status = "error"
+            if run is not None and getattr(args, "finalized", False):
+                run.complete = True
+            return code
+    finally:
+        # stderr preserves machine-readable stdout, even on a failed command.
+        if (out / "timing.html").is_file():
+            print(U("耗时诊断", "Timing") + f" · {task_id(out) or out.name} · {out / 'timing.html'}", file=sys.stderr)
+        if args.cmd in ("decompose", "plan", "apply-review", "audio") and (out / "report.html").is_file():
+            print(U("分镜与复刻", "Storyboard & remake") + f" · {out / 'report.html'}", file=sys.stderr)
+
+
+def cmd_audio(args):
+    from .audio_route import cmd_audio as resolve
+    return resolve(args)
+
+
+def cmd_deliver(args):
+    """Finish this task's monitor and return existing deliverables without reanalysing it."""
+    from .diagnostics import monitor
+    from .timing_report import _read, write_report
+    out = Path(args.out_dir).expanduser().resolve()
+    logs = sorted((out / "timing").glob("*T*Z-*-*.jsonl"))
+    if logs:
+        monitor(out, finish=True)
+        try:
+            write_report(out, logs[-1])
+        except Exception:
+            LOG.warning("诊断无法刷新，保留已有文件")
+    result = {"task_id": task_id(out), "out": str(out)}
+    for field, filename in (("report", "report.html"), ("storyboard", "storyboard.jpg"),
+                            ("timing", "timing.html")):
+        if (out / filename).is_file():
+            result[field] = str(out / filename)
+    try:
+        data = _read(out / "timing.html")
+        if data.get("task_id") and data["task_id"] != result["task_id"]:
+            raise ValueError("timing file belongs to another task")
+        result.update(status=data["status"], elapsed_s=data["elapsed_s"], findings=data["findings"])
+    except (OSError, ValueError, IndexError, TypeError, KeyError, AttributeError):
+        result.pop("timing", None)
+        result["warning"] = U("本次没有可用的耗时报告。", "Timing report unavailable.")
+    # A file left over from a draft is not proof that a final prompt was
+    # compiled for every current unit. Check the saved plan without re-running it.
+    if (out / "breakdown.json").is_file():
+        try:
+            plan = json.loads((out / "breakdown.json").read_text(encoding="utf-8-sig")).get("production_plan") or {}
+            ids = {u["id"] for u in plan.get("units") or []}
+            if ids:
+                result.update(prompt_status="draft", units=len(ids), ready=0)
+                path = out / "remake" / "prompts.json"
+                if path.is_file():
+                    saved = json.loads(path.read_text(encoding="utf-8-sig"))
+                    compiled = plan.get("prompts") or {}
+                    ready = sum(isinstance(saved.get(k), str) and bool(saved[k].strip())
+                                and saved[k].strip() == str(compiled.get(k, "")).strip() for k in ids)
+                    result.update(ready=ready, prompt_status="complete" if ready == len(ids) else "incomplete")
+                    if ready:
+                        result["prompts"] = str(path)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            result["prompt_status"] = "unverified"
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result.get("report") or result.get("timing") else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1027,14 +993,34 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
             stream.reconfigure(encoding="utf-8", errors="replace")
+    from . import __version__
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("doctor", "trace"):
+        if argv[0] == "doctor":
+            from .doctor import main as handler
+        else:
+            from .agent_events import main as handler
+        return handler(argv[1:])
     set_ui_lang(_cli_lang(argv))
-    ap = argparse.ArgumentParser(prog="rea-video", description="逆向拆解视频：逐镜头判断实拍 / AI 生成 / 代码渲染 / 混合，并生成复刻方案")
+    ap = argparse.ArgumentParser(prog="rea-video", description="拆解分镜、动作、运镜与声音，编排视频复刻提示词")
+    ap.add_argument("--version", action="version", version=f"senlin-video {__version__}")
     ap.add_argument("-v", "--verbose", action="store_true", help="输出调试日志与完整异常堆栈")
     ap.add_argument("--env-file", help="额外的 .env（例如 capsule-cinema/.env，用于 VLM 配置）")
     ap.add_argument("--lang", dest="root_lang", choices=LANGS, default=argparse.SUPPRESS,
                     help="命令行帮助和提示的语言：zh（默认）/ en；用在 decompose、apply-review 上时也决定报告语言")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    # doctor/trace parse their own arguments so they also work before the media stack is available.
+    for name, label in (("doctor", "检查技能、版本和本机依赖"), ("trace", "记录本任务的智能体阶段")):
+        tool = sub.add_parser(name, help=label)
+        tool.add_argument("rest", nargs=argparse.REMAINDER)
+        tool.set_defaults(func=lambda a: main([a.cmd, *a.rest]))
+    final = sub.add_parser("deliver", help="汇总分镜、提示词和耗时报告的实际路径，停止本次网络监测")
+    final.add_argument("out_dir")
+    final.set_defaults(func=cmd_deliver)
+    au = sub.add_parser("audio", help="合入当前智能体的听音结果，必要时仅补做本地转写")
+    au.add_argument("out")
+    au.set_defaults(func=cmd_audio)
     tm = sub.add_parser("timing", help="查看分析耗时、失败线索或对比多台电脑的报告")
     tm.add_argument("inputs", nargs="+", help="输出目录、timing.html 或单次命令的 .jsonl 日志")
     tm.set_defaults(func=cmd_timing)
@@ -1042,7 +1028,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("decompose", help="拆解一条视频")
     d.add_argument("video")
     _task_output(d)
-    d.add_argument("--vlm", action="store_true", help="启用多模态大模型（VLM）看画面逐镜判断；建议开，不开也能跑，只是实拍/AI/3D 的区分更弱")
+    d.add_argument("--vlm", action="store_true", help="使用已配置且明确启用的外部视觉模型")
     d.add_argument("--no-vlm", action="store_true", help="本次不开 VLM（覆盖 prefs 里的 vlm=on）")
     d.add_argument("--no-whole", action="store_true", help="跳过整片结构/文案 VLM 分析")
     d.add_argument("--no-ocr", action="store_true", help="不做 OCR（字幕/花字时间轴也会跳过，只剩贴纸检测）")
@@ -1053,12 +1039,13 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--max-vlm-shots", type=int, default=60, help="最多发给 VLM 的调用数（默认 60；镜头更多时优先看最拿不准的，其余只靠确定性取证）")
     d.add_argument("--engine", help="复刻提示词的目标格式。未指定且无偏好时使用 Seedance 2.5 格式，不提交视频生成任务")
     d.add_argument("--meta", help='平台元数据 JSON，例如 {"aigc": true, "music": {"title": "xx", "author": "yy", "is_original": false, "popular": true}}')
+    d.add_argument("--agent-audio", action="store_true", help="当前智能体能收听本次音频，优先交给它听取")
     d.add_argument("--no-asr", action="store_true", help="不做本地语音识别（装了 rea-video[asr] 才会做：在人声干声上识别台词和时间，首次使用下载约 160 MB 模型）")
     d.add_argument("--asr-lang", choices=ASR_LANGS, help="台词的语言：auto（默认，SenseVoice 自动识别中/英/日/韩/粤）、bn 孟加拉语（换用孟加拉语识别模型，首次使用自动下载约 90 MB）；也可用 prefs asr_lang 设成默认")
     d.add_argument("--no-speakers", action="store_true", help="不区分说话人（装了 rea-video[asr] 才会做：在人声干声上分出谁在什么时候说话，多人时每人输出一条 stems/voice_S1.wav；首次使用下载约 35 MB 模型）")
     d.add_argument("--no-survey", action="store_true", help="开 VLM 时也不做总览 + 局部细看（只用切镜检测器的切点）")
     d.add_argument("--no-stems", action="store_true", help="不做人声/配乐分离（默认会输出 stems/original.wav、vocals.wav、music.wav）")
-    d.add_argument("--no-moments", action="store_true", help="不找特殊时刻（魔术揭秘、反转、高潮、穿帮）；开 VLM 时默认会找，约多 3–5 次调用")
+    d.add_argument("--no-moments", action="store_true", help=argparse.SUPPRESS)
     d.set_defaults(func=cmd_decompose)
 
     st = sub.add_parser("stems", help="只把声音剥离成 原声 / 人声 / 配乐 三条轨")
@@ -1175,7 +1162,7 @@ def main(argv: list[str] | None = None) -> int:
     dv.add_argument("--join", nargs="?", const="", default=None, metavar="RESULTS", help="把生成好的段（默认 drive/results.json）拼回去，写进 remake/mine.json")
     dv.set_defaults(func=cmd_drive)
 
-    sm = sub.add_parser("summary", help="紧凑打印拆解结果（低置信镜头会被标出来）")
+    sm = sub.add_parser("summary", help="按镜头打印复刻要点")
     sm.add_argument("breakdown")
     sm.set_defaults(func=cmd_summary)
 
@@ -1202,13 +1189,6 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--workers", type=int, default=4, help="VLM 并发数")
     sv.set_defaults(func=cmd_survey)
 
-    mm = sub.add_parser("moments", help="找特殊时刻（魔术揭秘、反转、高潮、穿帮）：先通读台词和总览定段落，再逐段放大定关键帧，导出片段和关键帧")
-    mm.add_argument("out_dir", help="decompose 的输出目录")
-    mm.add_argument("--vlm", action="store_true", help="用配置的 VLM 自动回答（约 3–5 次调用）")
-    mm.add_argument("--no-vlm", action="store_true", help="本次不用 VLM（覆盖 prefs 里的 vlm=on）：输出任务，由能看图的 agent 回答")
-    mm.add_argument("--redo", action="store_true", help="丢掉上次的答案重新找")
-    mm.set_defaults(func=cmd_moments)
-
     rv = sub.add_parser("review", help="能看图的 agent 当 VLM：生成逐镜看图任务和答案模板")
     rv.add_argument("out_dir", help="decompose 的输出目录")
     rv.add_argument("--force", action="store_true", help="覆盖已有的 review_answers.json")
@@ -1234,14 +1214,14 @@ def main(argv: list[str] | None = None) -> int:
     pl_ = sub.add_parser("plan", help="按用户要用的视频模型出复刻方案（报告第二部分）；拆解结果不变")
     pl_.add_argument("out_dir", help="拆解目录")
     pl_.add_argument("--model", help="模型 id 或名称，写进 remake/intent.yaml（rea-video models 列出的；没有的先查资料补进 ~/.rea-video/capabilities/models/）")
-    pl_.add_argument("--mode", choices=["match", "ai", "shoot"], help="复刻方式：match 按原片方式复刻（默认）/ ai 整条改用 AI 生成 / shoot 整条改按真机实拍规划")
+    pl_.add_argument("--mode", choices=["match", "ai", "shoot"], help="复刻方式：ai 整片编排提示词（默认）/ match 沿用原片方式 / shoot 整条改按真机实拍规划")
     pl_.add_argument("--strategy", choices=["auto", "edit", "remix", "keyframes", "frames", "text"], help="AI 视频生成模态：auto 按模型能力自动选（默认）/ edit 原片动作锁定增量编辑 / remix 参考视频多模态 / keyframes 多图关键帧 / frames 首尾帧图生视频 / text 纯文生视频")
     pl_.add_argument("--video-ref", choices=["auto", "none", "source", "depth", "edge"], help="原视频参考形式：auto 自动（默认）/ none 不传原视频 / source 原视频直接参考 / depth 灰度深度视频参考 / edge 结构边缘视频参考")
     pl_.add_argument("--image-ref", choices=["auto", "none", "source", "depth", "edge"], help="前置生图参考形式：auto 自动（默认）/ none 纯文生图 / source 原片首帧垫图参考 / depth 深度图参考 / edge 边缘图参考")
     pl_.add_argument("--max-images", type=int, help="覆盖实际执行渠道单次参考图上限（如聚合渠道支持 14 张时传 14；传 0 恢复能力地图默认值）")
     pl_.add_argument("--max-ref-video-s", type=float, help="覆盖实际执行渠道单次参考视频总秒数上限（如聚合渠道支持 15 秒时传 15；传 0 恢复默认值）")
-    pl_.add_argument("--generate", choices=["ai", "all"], help="ai：只生成原片里 AI 做的镜头，实拍的出拍摄方案；all：整条都用模型生成（换人、换物后整条复刻）")
-    pl_.add_argument("--rewrite-prompts", action="store_true", help="用已配置的大模型（GEMINI_API_KEY 或 REA_VLM_*）按所选模型的提示词指南自动重写每段提示词，校验后写入 remake/prompts.json")
+    pl_.add_argument("--generate", choices=["ai", "all"], help=argparse.SUPPRESS)
+    pl_.add_argument("--rewrite-prompts", action="store_true", help="用已配置的大模型（REA_GEMINI_MODEL + GEMINI_API_KEY 或 REA_VLM_*）按所选模型的提示词指南自动重写每段提示词，校验后写入 remake/prompts.json")
     pl_.set_defaults(func=cmd_plan)
 
     mo = sub.add_parser("models", help="列出能力地图里的生成模型；带模型 id 时打印这个模型的提示词写法和关键帧要求")
@@ -1265,6 +1245,12 @@ def main(argv: list[str] | None = None) -> int:
         if not any("--lang" in a.option_strings for a in sp._actions):
             sp.add_argument("--lang", choices=LANGS, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
 
+    # Compatibility scripts can still use maintenance/export commands by name.
+    # Keep the discovery surface focused on the remake workflow.
+    public = {"doctor", "survey", "decompose", "audio", "review", "apply-review", "summary",
+              "plan", "deliver", "trace", "timing", "stems", "tiles", "frames", "pdf", "prefs", "memory", "models"}
+    sub._choices_actions[:] = [a for a in sub._choices_actions if a.dest in public]
+    sub.metavar = "{" + ",".join(a.dest for a in sub._choices_actions) + "}"
     from .cli_en import localize
 
     localize(ap, ", ".join(LABELS))

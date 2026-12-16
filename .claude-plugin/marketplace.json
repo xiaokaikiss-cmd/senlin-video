@@ -1,12 +1,16 @@
 {
   "name": "senlin-video",
-  "owner": { "name": "xiaokaikiss-cmd" },
-  "metadata": { "description": "senlin-video 逐镜头拆解视频，给出复刻方案。" },
+  "owner": {
+    "name": "xiaokaikiss-cmd"
+  },
+  "metadata": {
+    "description": "senlin-video 逐镜头拆解视频，给出复刻方案。"
+  },
   "plugins": [
     {
       "name": "rea-video",
       "source": "./",
-      "description": "senlin-video 逐镜头判断制作方式，分析剪辑、声音和真实素材，给出复刻方案。"
+      "description": "senlin-video 视频复刻、逐镜分镜表、参考素材和 Seedance 2.5 提示词。"
     }
   ]
 }

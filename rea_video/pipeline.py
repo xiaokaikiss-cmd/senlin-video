@@ -14,21 +14,20 @@ import numpy as np
 from . import SCHEMA, __version__
 from .assets import detect_embedded, material_summary
 from .audio import analyze_audio, merge_audio_with_vlm, speaks_in
-from .sound_source import MUSIC_ZH, classify_sound_sources, per_clip_audio
-from .classify import FILM_HINT_ZH, LABEL_ZH, OVERLAY_KIND_ZH, RULES, UNMEASURED, decide, deterministic, drop_scene_text, fuse, group_of, image_source_guess, overlay_layers, top, verdict_text, video_context
+from .sound_source import per_clip_audio
+from .classify import FILM_HINT_ZH, LABEL_ZH, OVERLAY_KIND_ZH, RULES, UNMEASURED, decide, deterministic, drop_scene_text, fuse, group_of, image_source_guess, overlay_layers, top, video_context
 from .diagnostics import measured, note, span, submit, timed, trace_decompose
 from .features import collect_all_samples, collect_samples, crop_box, intersect_box, photo_letterbox, shot_features
 from .media import cut_clip, extract_frame, extract_frames, require_tools, video_info
 from .overlay import ocr_frames, persistent_template, shot_ocr_frames, shot_ocr_items, static_overlays, summarize_text
 from .plan import Planner
-from .probe import provenance
 from .readings import shot_description, shot_overlay_text  # noqa: F401
 from .motion import element_crops, motion_events, palette, strip_frames
 from .shots import build_track, detect_shots
 from .util import LOG, fmt_time, progress, read_image, read_json, round_floats, write_json
 from . import aspects
 from .faces import MIN_AREA, shot_faces
-from .visual import LABEL_SHORT, shot_sheet, storyboard
+from .visual import shot_sheet, storyboard
 from .i18n import T, join, semi, set_lang
 from .vlm import make_client, max_tokens_ceiling, SHOT_PROMPT, SILENT_NOTE, SOUND_NOTE, TAKE_NOTE, WHOLE_FRAMES_NOTE, WHOLE_MAX_SHEETS, WHOLE_PROMPT, WHOLE_SOUND_KEYS, normalize_shot_result, normalize_whole, prompt_lang_note, shot_hints, take_results, vlm_note
 
@@ -59,7 +58,7 @@ def vlm_units(records: list[dict], max_calls: int) -> list[list[dict]]:
         return units
 
     def need(u: list[dict]) -> float:
-        sure = min(top(r["deterministic"]["probs"])[1] for r in u)
+        sure = min(max(r["deterministic"]["probs"].values(), default=0.0) for r in u)
         return (u[-1]["end"] - u[0]["start"]) * (1.05 - sure)
 
     keep = sorted(sorted(range(len(units)), key=lambda k: -need(units[k]))[:max_calls])
@@ -261,11 +260,12 @@ def _sync_rhythm(timeline: dict, cuts: list[dict], shots) -> dict:
 def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, whole_vlm: bool = True,
               ocr: bool = True, workers: int = 6, engine: str | None = None, max_shots_vlm: int = 60,
               platform_meta: dict | None = None, stems: bool = True, memory: bool = True, packaging: bool = True, asr: bool = True,
-              lang: str = "zh", speakers: bool = True, survey: bool = True, moments: bool = True) -> dict:
+              lang: str = "zh", speakers: bool = True, survey: bool = True, moments: bool = False,
+              agent_audio: bool = False) -> dict:
     lang = set_lang(lang)
     note("分析配置", group="config", use_vlm=use_vlm, whole_vlm=whole_vlm, workers=workers,
          max_shots_vlm=max_shots_vlm, ocr=ocr, packaging=packaging, stems=stems,
-         asr=asr, speakers=speakers, survey=survey, memory=memory, moments=moments)
+         asr=asr, agent_audio=agent_audio, speakers=speakers, survey=survey, memory=memory, moments=moments)
     measured("检查媒体工具", require_tools)
     t0 = time.time()
     video = Path(video).expanduser().resolve()
@@ -278,7 +278,10 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         size_bytes = 0
     note("视频信息", group="video", width=info.width, height=info.height, fps=round(info.fps, 3),
          seconds=round(info.duration, 3), size_bytes=size_bytes, has_audio=info.has_audio)
-    prov = measured("检查视频来源", provenance, info)
+    from .generation import load_intent
+
+    layout_only = load_intent(out)["mode"] == "ai"
+    prov = {}  # Remake planning only needs media measurements, not provenance checks.
     LOG.info("video %s %dx%d %.2ffps %.2fs", video.name, info.width, info.height, info.fps, info.duration)
 
     track = measured("构建帧轨迹", build_track, str(video), info)
@@ -439,7 +442,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         feats["face_area"] = float(np.median(areas)) if areas else 0.0
         with span("分析拍摄方式", shot=s.index):
             asp = aspects.measure_shot(pic, fd, feats, s.duration)
-        probs, evidence, facts = deterministic(feats, ov, text, faces, audio, prov, fps=info.fps)
+        probs, evidence, facts = deterministic(feats, ov, text, faces, audio, prov, fps=info.fps, layout_only=layout_only)
         layers = overlay_layers(ov, text, template)
         sid = f"shot_{s.index:03d}"
         # key frames: the survey's (the AI's picks and names) when it ran, else the tool's: start, stop, turn, extreme
@@ -447,7 +450,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         sheet_frames, sheet_times = sheets.get(s.index) or (smp.frames, smp.frame_times)
         shot_sheet(sheet_frames, sheet_times, out / "shots" / f"{sid}.jpg", n=len(sheet_frames) if sheet_frames is not smp.frames else 4)
         motion = None
-        if top(probs)[0] in ("code_render", "screen_capture") or facts.get("graphic_score", 0.0) >= 0.5:
+        if (facts.get("layout") or top(probs)[0]) in ("code_render", "screen_capture") or facts.get("graphic_score", 0.0) >= 0.5:
             # rendered picture: element-level motion timeline, key-frame strip and hex palette for a code remake
             with span("分析动效与抽帧", shot=s.index):
                 motion = motion_events(video, info, s.start, s.duration, text.get("items"))
@@ -464,7 +467,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                 sheet = element_crops(video, info, s.start, s.end, motion, out / "shots", sid, min(1080, info.display_size[0] or 1080))
             if sheet:
                 motion["elements_sheet"] = sheet
-        look = source_at(timeline, s.start, s.end) if timeline else None
+        look = source_at(timeline, s.start, s.end) if timeline and not layout_only else None
         rec = {
             **({"survey_look": {"label_probs": {k: float(look["p"].get(k, 0.0)) for k in LABEL_ZH}, "answer": look["answer"],
                                 "_by": look.get("by") or "agent", "evidence": []}} if look else {}),
@@ -480,8 +483,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             if (out / "shots" / f"{sid}_strip.jpg").exists():
                 rec["assets"]["strip"] = f"shots/{sid}_strip.jpg"
         shot_records.append(rec)
-        dl, dp = top(probs)
-        LOG.info("%s %s-%s det=%s(%.0f%%) %s", sid, fmt_time(s.start), fmt_time(s.end), dl, dp * 100, facts.get("temporal_family"))
+        LOG.info("%s %s-%s", sid, fmt_time(s.start), fmt_time(s.end))
 
     for s in shots:
         with span("单镜头分析", shot=s.index):
@@ -496,14 +498,6 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             stills_job.result()
         decode_pool.shutdown()
 
-    # compute whole-video transcode context before selecting VLM units and formatting hints
-    with span("校正全片分类特征"):
-        vctx0 = video_context(shot_records, prov, info.fps)
-        for rec in shot_records:
-            probs0, ev0, facts0 = deterministic(rec["features"], rec.get("overlay"), rec.get("text"), rec.get("faces", 0.0),
-                                                audio, prov, fps=info.fps, ctx=vctx0)
-            rec["deterministic"] = {"probs": round_floats(probs0), "evidence": ev0, "facts": facts0}
-
     # ---------------- VLM pass ------------------------------------------------------
     # "used" means at least one VLM answer actually came back; "status" says why not otherwise.
     vlm_info = {"used": False, "requested": use_vlm, "status": "off"}
@@ -512,7 +506,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         vlm_client = vlm_client or make_client(vlm_cache(out))
         if vlm_client is None:
             note("未配置模型，保留本地分析", group="fallback")
-            LOG.warning("--vlm requested but no VLM config found (GEMINI_API_KEY / REA_VLM_*); continuing without it")
+            LOG.warning("--vlm requested but no VLM config found (REA_GEMINI_MODEL + GEMINI_API_KEY / REA_VLM_*); continuing without it")
             vlm_info = {"used": False, "requested": True, "status": "not_configured", "error": "no_config"}
         else:
             client = vlm_client
@@ -528,8 +522,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                     media += [(out / first["assets"]["first_frame"], "image/jpeg"), (out / mid["assets"]["sheet"], "image/jpeg"),
                               (out / last["assets"]["last_frame"], "image/jpeg")]
                 lead = max(unit, key=lambda r: r["duration"])
-                dl, dp = top(lead["deterministic"]["probs"])
-                prompt = SHOT_PROMPT.format(hints=shot_hints(lead["features"], lead["deterministic"]["facts"], dl, dp))
+                prompt = SHOT_PROMPT.format(hints=shot_hints(lead["features"]))
                 if len(unit) > 1:
                     prompt += TAKE_NOTE.format(n=len(unit), cuts=", ".join(f"{r['start'] - first['start']:.2f}" for r in unit[1:]))
                 # a reader that watches without sound is not told to judge the voice it cannot hear
@@ -602,6 +595,11 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                     for reader in dict.fromkeys([listener, client]):
                         try:
                             got_whole["raw"], vlm_info["whole_media"] = ask_whole(reader, video, info.duration, shot_records, out)
+                            # A generic video-compatible endpoint can still discard sound.
+                            from .gemini import GeminiClient
+
+                            vlm_info["whole_audio"] = (vlm_info["whole_media"] == "clip" and
+                                                       getattr(reader, "hears_sound", isinstance(reader, GeminiClient)) is True)
                             vlm_info["whole_model"] = reader.describe()
                             return
                         except Exception as exc:
@@ -655,7 +653,6 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     if stems_job:
         with span("等待音轨分离", group="wait"):
             stem_info = stems_job.result()
-    heard: dict = {}
     who: dict = {}
     on_stem = bool(stem_info.get("ok"))
     voice_src = stem_info["vocals"] if on_stem else video  # music under the voice confuses speaker and speech models alike
@@ -673,35 +670,6 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             who = {"ok": False, "reason": "not_installed"}
         if not who.get("ok"):
             note("说话人分离未完成", group="fallback", unavailable=who.get("reason") == "not_installed")
-    if asr and info.has_audio:
-        from . import speech
-
-        if speech.available():  # optional extra; on the vocal stem when there is one, music makes a recognizer invent words
-            LOG.info("transcribing speech (%s)", "vocal stem" if on_stem else "full mix")
-            with span("语音转写"):
-                heard = dict(speech.transcribe(voice_src, turns=who.get("turns") if who.get("count", 0) >= 2 else None),
-                             source="vocals_stem" if on_stem else "mix")
-        else:
-            heard = {"ok": False, "reason": "not_installed"}
-        if not heard.get("ok"):
-            note("语音转写未完成", group="fallback", unavailable=heard.get("reason") == "not_installed")
-        if heard.get("ok") and speech.settle(heard, audio.setdefault("voice", {}), info.duration, on_stem=on_stem) and on_stem:
-            from .audio import refine_with_stems
-
-            # sung or spoken, measured only where the transcript says someone is heard
-            measured("按转写校正人声特征", refine_with_stems, audio, stem_info["vocals"], repetition=False)
-    if heard.get("ok") and heard.get("lines"):  # how each line is said, for the script and the voice-over
-        from . import prosody
-        from .media import extract_audio
-
-        try:  # pitch and level only on the vocal track: music under the voice gives a wrong pitch and level
-            with span("分析语调与音量"):
-                x = extract_audio(voice_src, 16000) if on_stem else None
-                for ln, m in zip(heard["lines"], prosody.measure(x, 16000, heard["lines"], pitch=on_stem)):
-                    if m:
-                        ln["prosody"] = m
-        except Exception as exc:  # noqa: BLE001  an extra: the breakdown goes on without it
-            LOG.warning("line delivery measure failed: %s", str(exc)[:160])
     survey_rhythm = (
         _sync_rhythm(timeline, cuts, shots)
         if timeline is not None and len(cuts) != len(timeline.get("cuts") or [])
@@ -718,7 +686,6 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         "assets": {"storyboard": "storyboard.jpg"},
         "platform_meta": platform_meta or {},
         "stems": {k: (Path(v).name if k in ("original", "vocals", "music") else v) for k, v in stem_info.items()},
-        "speech": heard,
         "speakers": who,
         **({"rhythm": survey_rhythm, "survey": {"rounds": timeline.get("rounds"), "shots_estimate": timeline.get("shots_estimate"),
                                                 "cuts": cuts, "busy": timeline.get("busy", []),
@@ -726,6 +693,9 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         "per_clip_audio": measured("逐镜音频分析", per_clip_audio, str(video), [s.start for s in shots[1:]],
                                    info.duration) if info.has_audio else {},
     }
+    from .audio_route import prepare_audio
+
+    prepare_audio(breakdown, out, asr=asr, agent_audio=agent_audio)
     note("视频标识", group="video", fingerprint=breakdown["source"]["sha256_head"][:12])
     if pack is not None:
         breakdown["packaging"] = round_floats(pack)
@@ -749,7 +719,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         except Exception as exc:  # noqa: BLE001
             LOG.warning("scene frames skipped (%s: %s); rerun with `rea-video frames %s`", type(exc).__name__, exc, out)
     progress(out, "finish")
-    finalize(breakdown, out, engine=engine)
+    finalize(breakdown, out, engine=engine, initial=True)
     LOG.info("done in %.1fs -> %s", time.time() - t0, out)
     return breakdown
 
@@ -882,7 +852,10 @@ def visual_opinion(rec: dict) -> dict | None:
     if not (v and a):
         return v or a
     merged = dict(v)
-    merged["label_probs"] = {k: (v["label_probs"].get(k, 0.0) + a["label_probs"].get(k, 0.0)) / 2 for k in LABEL_ZH}
+    if v.get("label_probs") and a.get("label_probs"):
+        merged["label_probs"] = {k: (v["label_probs"].get(k, 0.0) + a["label_probs"].get(k, 0.0)) / 2 for k in LABEL_ZH}
+    elif a.get("label_probs"):
+        merged["label_probs"] = a["label_probs"]
     if a.get("image_source") and a["image_source"] != "unknown":
         merged["image_source"] = a["image_source"]
     if a.get("generator_guess"):
@@ -901,7 +874,7 @@ AI_LIVE_AXIS = ("ai_video", "live_action", "avatar")
 
 
 MUSIC_STEM_SILENT_DB = -50.0  # accompaniment stem this quiet holds no music (eval case dual_role: -60 dB; quiet BGM in eval daihuo: -33 dB)
-SCENE_SOUND_LABELS = ("live_action", "ai_video", "avatar", "film_footage", "stop_motion", "anim_2d")  # pictures that come with their own sound
+SCENE_SOUND_LABELS = ("scene", "live_action", "ai_video", "avatar", "film_footage", "stop_motion", "anim_2d")  # pictures that come with their own sound
 
 
 def reviewer_name(by: str) -> str:
@@ -1060,20 +1033,26 @@ def _agent_review_dispute(dt: str, vt: dict | None, rv: dict | None, reviewed: b
 
 
 @timed("复核与导出", group="report")
-def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
+def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: bool = False) -> dict:
     """(Re)classify every shot from stored features + VLM answers, plan replication,
     summarise and write breakdown.json / reports. Safe to call again after the
     classifier changes (no re-decoding)."""
     from . import dance
 
-    dance.mark(breakdown)  # speech / singing share and product context per shot, for the motion-drive guard
     out = Path(out)
     set_lang(breakdown.get("lang", "zh"))
-    from .generation import load_intent, save_intent
+    if not initial and (breakdown.get("audio_route") or {}).get("status") == "waiting":
+        from .audio_route import resolve_pending
+
+        resolve_pending(breakdown, out)
+    dance.mark(breakdown)  # speech / singing share and product context per shot, for the motion-drive guard
+    from .generation import INTENT_FILE, clean_intent, load_intent, save_intent
     from .memory import pref
 
     # Only persist user selections. The prompt template does not select a generation service.
     selected = load_intent(out)
+    if not (out / INTENT_FILE).is_file() and breakdown.get("intent"):
+        selected = clean_intent(breakdown["intent"])
     engine = engine or selected.get("model") or (breakdown.get("intent") or {}).get("model") or pref("engine")
     if engine and engine != selected.get("model"):
         save_intent(out, {**selected, "model": engine})
@@ -1081,11 +1060,6 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     shot_records = breakdown["shots"]
     audio = breakdown.get("audio", {})
     prov = breakdown.get("provenance", {})
-    from .probe import platform_aigc
-
-    plat_aigc = platform_aigc(breakdown.get("platform_meta"))
-    if plat_aigc:
-        prov["platform_aigc"] = plat_aigc
     template = breakdown.get("global_layers", {})
     planner = Planner()
     pack = breakdown.get("packaging")
@@ -1104,11 +1078,12 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
 
         src = breakdown["source"]
         relocalize(pack, src.get("width") if src.get("rotation") in (90, 270) else src.get("height"))
-    vctx = video_context(shot_records, prov, breakdown["source"].get("fps"))
+    layout_only = selected["mode"] == "ai"
+    vctx = {} if layout_only else video_context(shot_records, prov, breakdown["source"].get("fps"))
     breakdown["video_context"] = vctx
     for rec in shot_records:
         probs, evidence, facts = deterministic(rec["features"], rec.get("overlay"), rec.get("text"), rec.get("faces", 0.0), audio, prov,
-                                               fps=breakdown["source"].get("fps"), ctx=vctx)
+                                               fps=breakdown["source"].get("fps"), ctx=vctx, layout_only=layout_only)
         rec["deterministic"] = {"probs": round_floats(probs), "evidence": evidence, "facts": facts}
         rec["layers"] = overlay_layers(rec.get("overlay"), rec.get("text"), template)
     # ---------------- fuse + plan ----------------------------------------------------
@@ -1116,78 +1091,48 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     for rec in shot_records:
         fam = rec["deterministic"]["facts"].get("temporal_family", "dynamic")
         seen = visual_opinion(rec) or {}
-        vprobs = _vlm_gate(rec, seen.get("label_probs"), vctx, prov=prov)
-        probs = fuse(rec["deterministic"]["probs"], vprobs, fam, majority=_majority(rec))
-        # group-first decision only when an image reader voted: the tools' avatar score is a slice of their AI score,
-        # so adding the two would outvote live action on tool-only runs (eval/koubo night street 0.51 -> 0.33)
-        label, conf = decide(probs) if vprobs else top(probs)
-        src = seen.get("image_source")
-        img_src = src if src and src != "unknown" else image_source_guess(rec["features"], rec["deterministic"]["facts"])
-        # what an image reader says is visible (checkable against the frames) vs what the tools measured
-        seen_ev = ([f"[VLM] {e}" for e in (rec.get("vlm") or {}).get("evidence", [])[:6]]
-                   + [T("[{by} 看图] {e}", "[{by} review] {e}", by=reviewer_name((rec.get('review') or {}).get('_by', 'agent')), e=e)
-                      for e in (rec.get("review") or {}).get("evidence", [])[:6]])
-        measured = list(rec["deterministic"]["evidence"])
-        split = (rec.get("review") or {}).get("split_suggestion")
-        if split and split.get("cuts"):
-            by = reviewer_name((rec.get("review") or {}).get("_by", "agent"))
-            seq = "→".join(LABEL_ZH.get(x, x) for x in split.get("labels") or [])
-            seen_ev.append(T("[{by} 看图] 本镜头疑为多刀合并，建议在 {at} 处拆分", "[{by} review] This shot looks like several cuts merged; suggest splitting at {at}",
-                              by=by, at=join(fmt_time(c) for c in split["cuts"][:6]))
-                            + (T("（{seq}）", " ({seq})", seq=seq) if seq else "") + (T("：", ": ") + split['note'] if split.get("note") else ""))
-        evidence = measured + seen_ev
-        if not rec.get("vlm") and not rec.get("review") and rec.get("survey_look"):
-            sl = rec["survey_look"]
-            seen_ev.append(T("[{by} 逐镜细看] 看关键帧判断这段是{l}", "[{by} shot look] The key frames read this stretch as {l}",
-                             by=reviewer_name(sl.get("_by") or "agent"), l=LABEL_ZH.get(sl.get("answer"), sl.get("answer"))))
-            evidence = measured + seen_ev
-        decided = "fused" if rec.get("vlm") else ("fused_agent" if rec.get("review") or rec.get("survey_look") else "deterministic")
         user = rec.get("user") or {}
-        if user.get("label") in LABEL_ZH:  # the user said what this shot is: that is the answer
-            label, conf, decided = user["label"], 1.0, "user"
-            probs = {k: (1.0 if k == label else 0.0) for k in LABEL_ZH}
-            measured = [T("[用户纠正] 改为{l}", "[User correction] Changed to {l}", l=LABEL_ZH[label]) + (T("：", ": ") + user['note'] if user.get("note") else "")] + measured
+        if layout_only:
+            label = rec["deterministic"]["facts"]["layout"]
+            img_src = "unknown"
+            rec["base"] = {"label": label, "label_zh": LABEL_ZH[label], "probs": {}, "confidence": 0.0,
+                           "decided_by": "layout", "image_source": None, "evidence": [], "seen": [], "measured": []}
+        else:
+            vprobs = _vlm_gate(rec, seen.get("label_probs"), vctx, prov=prov)
+            probs = fuse(rec["deterministic"]["probs"], vprobs, fam, majority=_majority(rec))
+            # group-first decision only when an image reader voted: the tools' avatar score is a slice of their AI score,
+            # so adding the two would outvote live action on tool-only runs (eval/koubo night street 0.51 -> 0.33)
+            label, conf = decide(probs) if vprobs else top(probs)
+            src = seen.get("image_source")
+            img_src = src if src and src != "unknown" else image_source_guess(rec["features"], rec["deterministic"]["facts"])
+            # what an image reader says is visible (checkable against the frames) vs what the tools measured
+            seen_ev = ([f"[VLM] {e}" for e in (rec.get("vlm") or {}).get("evidence", [])[:6]]
+                       + [T("[{by} 看图] {e}", "[{by} review] {e}", by=reviewer_name((rec.get('review') or {}).get('_by', 'agent')), e=e)
+                          for e in (rec.get("review") or {}).get("evidence", [])[:6]])
+            measured = list(rec["deterministic"]["evidence"])
+            split = (rec.get("review") or {}).get("split_suggestion")
+            if split and split.get("cuts"):
+                by = reviewer_name((rec.get("review") or {}).get("_by", "agent"))
+                seq = "→".join(LABEL_ZH.get(x, x) for x in split.get("labels") or [])
+                seen_ev.append(T("[{by} 看图] 本镜头疑为多刀合并，建议在 {at} 处拆分", "[{by} review] This shot looks like several cuts merged; suggest splitting at {at}",
+                                  by=by, at=join(fmt_time(c) for c in split["cuts"][:6]))
+                                + (T("（{seq}）", " ({seq})", seq=seq) if seq else "") + (T("：", ": ") + split['note'] if split.get("note") else ""))
             evidence = measured + seen_ev
-        rec["base"] = {"label": label, "label_zh": LABEL_ZH[label], "confidence": round(conf, 3), "probs": round_floats(probs),
-                       "image_source": img_src if label in ("static_hold", "still_motion") else None,
-                       "generator_guess": seen.get("generator_guess"),
-                       "decided_by": decided, "evidence": evidence, "seen": seen_ev, "measured": measured}
-        vt = (rec.get("vlm") or {}).get("label_probs")
-        dt = top(rec["deterministic"]["probs"])[0]
-        rv = (rec.get("review") or {}).get("label_probs")
-        reviewed = bool(rv and sum(rv.values()) > 0 and _top_group(rv) == group_of(label))
-        if (decided != "user" and not reviewed and vt and sum(vt.values()) > 0
-                and (_top_group(vt) == "live_action") != (group_of(dt) == "live_action")):
-            # the tools and the VLM disagree on whether the picture was filmed: the VLM is sometimes confidently wrong
-            # (it has invented "garbled clock digits" on live footage), so ask for a look at its evidence
-            follow = "VLM" if group_of(label) == group_of(_top_group_label(vt)) else T("工具", "the tools")
-            rec["base"]["disputed"] = T("工具判{d}、VLM 判{v}，结论跟了{f}：请对照截图核实 VLM 的证据是否真的看得见",
-                                        "Tools say {d}, the VLM says {v}; the verdict follows {f}: check the frames to see whether the VLM's evidence is really visible",
-                                        d=LABEL_ZH[dt], v=LABEL_ZH[_top_group_label(vt)], f=follow)
-        agent_dispute = _agent_review_dispute(dt, vt, rv, reviewed, decided)
-        if agent_dispute:
-            rec["base"]["disputed"] = agent_dispute
-        seen_live = (seen.get("label_probs") or {}).get("live_action", 0.0) / (sum((seen.get("label_probs") or {}).values()) or 1.0)
-        # an agent review that looked at the frames and backs the verdict firmly (and no VLM against it) settles the
-        # "to confirm" the tools would raise; it only changes the flag, not the verdict
-        ra = (rec.get("review") or {}).get("raw_probs") or (rec.get("review") or {}).get("label_probs") or {}
-        confirmed = bool(ra) and top(ra)[0] == label and ra[label] / (sum(ra.values()) or 1.0) >= 0.85 \
-            and not (vt and group_of(_top_group_label(vt)) != group_of(label))
-        doubt = None if decided == "user" or confirmed else _ai_or_live_doubt(label, rec["deterministic"]["facts"], prov, vctx, seen_live,
-                                                                               seen=bool(seen.get("label_probs")))
-        if not doubt and decided != "user" and not confirmed:
-            # an image reader against the tools on "generated or filmed" stays a question, not a footnote under a sure label
-            doubt = rec["base"].get("disputed") if label in AI_LIVE_AXIS else None
-            if not doubt and not seen.get("label_probs"):
-                doubt = _unseen_doubt(label, prov)
-        if not doubt and decided != "user" and label in UNMEASURED and not (rec.get("vlm") and rec.get("review")):
-            doubt = (T("{l}只有一方看图判断（工具测不出这一类）：", "{l} rests on a single image reader (the tools cannot measure this class): ", l=LABEL_ZH[label]) +
-                     (T("定格动画和 AI 视频、实拍容易混", "stop motion is easily confused with AI video and live action") if label == "stop_motion"
-                      else T("影视片段和 AI 短剧、自己拍的实拍容易混", "film / TV footage is easily confused with AI dramas and self-shot footage") if label == "film_footage"
-                      else T("2D 动画和代码动效、AI 视频容易混", "2D animation is easily confused with code-driven motion graphics and AI video")) + T("，请再看一眼", ", take another look"))
-        if doubt:
-            rec["base"]["confidence"] = round(min(conf, DOUBT_CAP), 3)
-            rec["base"]["uncertain"] = doubt
+            if not rec.get("vlm") and not rec.get("review") and rec.get("survey_look"):
+                sl = rec["survey_look"]
+                seen_ev.append(T("[{by} 逐镜细看] 看关键帧判断这段是{l}", "[{by} shot look] The key frames read this stretch as {l}",
+                                 by=reviewer_name(sl.get("_by") or "agent"), l=LABEL_ZH.get(sl.get("answer"), sl.get("answer"))))
+                evidence = measured + seen_ev
+            decided = "fused" if rec.get("vlm") else ("fused_agent" if rec.get("review") or rec.get("survey_look") else "deterministic")
+            if user.get("label") in LABEL_ZH:  # the user said what this shot is: that is the answer
+                label, conf, decided = user["label"], 1.0, "user"
+                probs = {k: (1.0 if k == label else 0.0) for k in LABEL_ZH}
+                measured = [T("[用户纠正] 改为{l}", "[User correction] Changed to {l}", l=LABEL_ZH[label]) + (T("：", ": ") + user['note'] if user.get("note") else "")] + measured
+                evidence = measured + seen_ev
+            rec["base"] = {"label": label, "label_zh": LABEL_ZH[label], "confidence": round(conf, 3), "probs": round_floats(probs),
+                           "image_source": img_src if label in ("static_hold", "still_motion") else None,
+                           "generator_guess": seen.get("generator_guess"),
+                           "decided_by": decided, "evidence": evidence, "seen": seen_ev, "measured": measured}
         said = shot_overlay_text(rec)
         rec["layers"], scene_text = drop_scene_text(rec["layers"], label, said)
         if scene_text:
@@ -1225,34 +1170,9 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
                                            seen or None, moving=fam != "frozen")
         if user.get("real_material") is not None:
             _user_real(rec["material"], bool(user["real_material"]))
-        elif label == "live_action" and not seen:
-            # pixels alone cannot tell filmed from generated, nor the author's own footage from a cut-in film / drama clip:
-            # say so instead of promising "the user's material" (still counted as real material, only the wording changes)
-            note = T("（是不是实拍、自己拍的还是影视片段，都要看图确认）", " (whether it is filmed at all, and own footage or a film / drama clip, confirm by looking)")
-            rec["material"]["origin_zh"] += note
-            for it in rec["material"]["items"]:
-                if it["kind"] == "real_footage" and it["region"] == "full":
-                    it["kind_zh"] += note
-        rec["verdict"] = verdict_text(label, img_src, rec["layers"])
+        rec["verdict"] = seen.get("description") or ""
         rec.pop("ai_edits", None)
-        if label in ("live_action", "stop_motion"):
-            # filmed, then changed by AI (face swap, lip sync, restyle ...): only image readers can see it; the agent's
-            # answer replaces the VLM's when it gave one (an empty list from the agent means "looked, none")
-            rv = rec.get("review") or {}
-            raw = rv.get("ai_edits") if "ai_edits" in rv else (rec.get("vlm") or {}).get("ai_edits")
-            steps = planner.edit_steps(raw)
-            if steps:
-                rec["ai_edits"] = steps
-                rec["verdict"] += semi() + T("拍完后经 AI 加工（{k}）", "AI-processed after filming ({k})", k=join(e["kind_zh"] for e in steps))
-        if rec["material"]["has_real_material"]:
-            kinds = []
-            for it in rec["material"]["items"]:
-                if it.get("real_material") and it["kind_zh"] not in kinds:
-                    kinds.append(it["kind_zh"])
-            rec["verdict"] += semi() + T("引入真实素材（{k}）", "brings in real material ({k})", k=join(kinds))
-        rec["replication"] = planner.plan_shot(label, rec, video_meta, engine=engine)
 
-    # ---------------- summary --------------------------------------------------------
     total = sum(r["duration"] for r in shot_records) or 1.0
     mix: dict[str, float] = {}
     for r in shot_records:
@@ -1260,44 +1180,7 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     mix_sorted = sorted(mix.items(), key=lambda kv: -kv[1])
     overlay_kinds = sorted({l["kind"] for r in shot_records for l in r["layers"]})
     conf = sum(r["base"]["confidence"] * r["duration"] for r in shot_records) / total
-    parts = [f"{LABEL_ZH[k]} {v / total:.0%}" for k, v in mix_sorted]
-    def _eye_agrees(r: dict) -> bool:  # an image reader looked at this shot and backs its label
-        op = visual_opinion(r) if (r.get("vlm") or r.get("review")) else None
-        return bool(op) and (op.get("label_probs") or {}).get(r["base"]["label"], 0.0) >= 0.6
-
-    eyed = sum(r["duration"] for r in shot_records if r["base"].get("uncertain") and _eye_agrees(r))
-    for r in shot_records:
-        if r["base"].get("uncertain") and not _eye_agrees(r):
-            r["base"]["unconfirmed"] = True  # no image reader backs this label yet: renderers and the sound read skip it
-    doubtful = sum(r["duration"] for r in shot_records if r["base"].get("unconfirmed"))
-    unconf: dict[str, float] = {}
-    for r in shot_records:
-        if r["base"].get("unconfirmed"):
-            unconf[r["base"]["label"]] = unconf.get(r["base"]["label"], 0.0) + r["duration"]
-    if doubtful / total > 0.5:  # most of the split is unproven: lead with that instead of a share nobody can stand behind
-        sure: dict[str, float] = {}
-        for r in shot_records:
-            if not r["base"].get("uncertain") or _eye_agrees(r):
-                sure[r["base"]["label"]] = sure.get(r["base"]["label"], 0.0) + r["duration"]
-        parts = [T("实拍还是 AI 待确认 {r:.0%}", "live action or AI, to confirm {r:.0%}", r=doubtful / total)] \
-            + [f"{LABEL_ZH[k]} {v / total:.0%}" for k, v in sorted(sure.items(), key=lambda kv: -kv[1])]
-    verdict = (T("混合制作：", "Mixed production: ") if len(parts) > 1 or overlay_kinds else "") + " + ".join(parts)
-    unsure = sum(r["duration"] for r in shot_records if r["base"]["label"] in ("ai_video", "live_action")
-                 and r["base"]["confidence"] < 0.65
-                 and (r.get("deterministic") or {}).get("facts", {}).get("transcode_degraded"))
-    if unsure / total > 0.3 and doubtful / total <= 0.5 and not any(visual_opinion(r) for r in shot_records):
-        verdict += T("（其中 {r:.0%} 时长实拍还是 AI 待确认：平台转码抹掉了噪声证据，需开 VLM 或让 agent 看图复核）",
-                     " ({r:.0%} of the duration is live action or AI, to confirm: the platform transcode erased the noise evidence, needs a VLM pass or an agent review of the frames)",
-                     r=unsure / total)
-    if (vctx.get("film_hint_share") or 0) > 0.3 and not any(r["base"]["label"] == "film_footage" for r in shot_records):
-        verdict += T("（其中 {r:.0%} 时长有影视片段线索（黑边版式），可能是影视解说或混剪，需看图确认）",
-                     " ({r:.0%} of the duration carries film / TV hints (letterbox layout), possibly a film recap or compilation, to confirm by looking)",
-                     r=vctx["film_hint_share"])
-    if 0.3 < doubtful / total <= 0.5 and not (unsure / total > 0.3 and not any(visual_opinion(r) for r in shot_records)):
-        verdict += T("（其中 {r:.0%} 时长实拍还是 AI 证据不足，待确认）", " ({r:.0%} of the duration lacks evidence for live action vs AI, to confirm)", r=doubtful / total)
-    if eyed / total > 0.3:
-        verdict += T("（其中 {r:.0%} 时长靠看图判断，没有 AIGC 标识或帧率证据佐证）",
-                     " ({r:.0%} of the duration rests on the visual check, with no AIGC label or frame-rate evidence behind it)", r=eyed / total)
+    verdict = T("{n} 个镜头，时长 {sec:.2f} 秒", "{n} shots over {sec:.2f}s", n=len(shot_records), sec=total)
     if overlay_kinds:
         verdict += semi() + T("叠加层：{k}（代码/剪辑软件合成）", "overlays: {k} (composited in code / an editor)", k=join(OVERLAY_KIND_ZH.get(k, k) for k in overlay_kinds))
     real_shots = [r for r in shot_records if r.get("material", {}).get("has_real_material")]
@@ -1305,14 +1188,6 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     for r in real_shots:
         for k in {it["kind_zh"] for it in r["material"]["items"] if it.get("real_material")}:
             real_kinds[k] = real_kinds.get(k, 0.0) + r["duration"]
-    if real_shots:
-        verdict += semi() + T("用到真实素材：", "real material used: ") + join(T("{k}（{v:.1f}s）", "{k} ({v:.1f}s)", k=k, v=v) for k, v in sorted(real_kinds.items(), key=lambda kv: -kv[1]))
-    edited: dict[str, int] = {}
-    for r in shot_records:
-        for e in r.get("ai_edits") or []:
-            edited[e["kind_zh"]] = edited.get(e["kind_zh"], 0) + 1
-    if edited:
-        verdict += semi() + T("实拍经 AI 二次加工：", "live action AI-processed afterwards: ") + join(T("{k} {v} 镜", "{k} ({v} shots)", k=k, v=v) for k, v in edited.items())
     refs: dict[str, list[int]] = {}
     for r in shot_records:
         for k in dict.fromkeys(x["kind_zh"] for x in (r.get("material") or {}).get("references", [])):
@@ -1330,8 +1205,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
         verdict += semi() + T("剪辑卡在音乐节拍上", "cuts land on the music beat")
     summary = {
         "duration": breakdown["source"]["duration"], "shots": len(shot_records), "verdict": verdict,
-        "production_mix": [{"label": k, "label_zh": LABEL_ZH[k], "seconds": round(v, 2), "ratio": round(v / total, 4),
-                            **({"unconfirmed": round(unconf[k] / total, 4)} if unconf.get(k) else {})} for k, v in mix_sorted],
+        "production_mix": [{"label": k, "label_zh": LABEL_ZH[k], "seconds": round(v, 2),
+                            "ratio": round(v / total, 4)} for k, v in mix_sorted],
         "overlay_kinds": overlay_kinds, "confidence": round(conf, 3),
         "transitions": {t: sum(1 for r in shot_records if r["transition_in"] == t) for t in sorted({r["transition_in"] for r in shot_records})},
         "avg_shot_s": round(total / max(1, len(shot_records)), 2),
@@ -1348,18 +1223,16 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
         for r in shot_records:
             img = read_image(out / r["assets"]["first_frame"])
             if img is not None:
-                sb_items.append((img, r["base"]["label"], f"#{r['index']} {LABEL_SHORT.get(r['base']['label'], r['base']['label'])} {r['base']['confidence']:.0%}",
+                sb_items.append((img, "shot", f"#{r['index']}  {r['duration']:.2f}s",
                                  r["start"], r["end"]))
         storyboard(sb_items, out / "storyboard.jpg")
 
     from .aspects.base import PHOTOGRAPHIC
     from .aspects.grade import measure_frames
 
-    disk_intent = load_intent(out)
-    if disk_intent.get("mode") != "match" or disk_intent.get("model") or disk_intent.get("swaps") or "intent" not in breakdown:
-        if not disk_intent.get("model") and (breakdown.get("intent") or {}).get("model"):
-            disk_intent["model"] = breakdown["intent"]["model"]
-        breakdown["intent"] = disk_intent
+    breakdown["intent"] = selected
+    if engine:
+        breakdown["intent"]["model"] = engine
 
     for rec in shot_records:  # breakdowns made before the grade aspect existed: measure it from the saved frames
         asp = rec.setdefault("aspects", {})
@@ -1373,9 +1246,10 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     breakdown["aspects"] = round_floats(breakdown["aspects"])
     summary["aspects"] = aspects.summary_lines(breakdown)
     for rec in shot_records:  # the prompts carry this run's framing (shot size, angle, move): rebuild them now it is known
-        rec["replication"] = planner.plan_shot(rec["base"]["label"], rec, video_meta, engine=engine)
+        rec["replication"] = planner.plan_shot(rec["base"]["label"], rec, video_meta, engine=engine,
+                                               prompts_only=layout_only)
     for rec in shot_records:  # filmed shots: rebuild by shooting, with this shot's framing / camera / light
-        if rec["base"]["label"] == "live_action":
+        if selected["mode"] != "ai" and rec["base"]["label"] == "live_action":
             res = {k: v.get("result") for k, v in (rec.get("aspects") or {}).items() if v.get("result")}
             rec["replication"]["shoot"] = {"summary": aspects.shot_text(rec), **res}
 
@@ -1435,26 +1309,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
             pack["sfx_alignment"] = {**(pack.get("sfx_alignment") or {}), "sfx_on": counts, "sfx_on_possible": possible}
             pack["summary_zh"] = pack_summary({**pack, "stickers": [st for st in pack.get("stickers", []) if not st.get("in_picture")]},
                                               pack["sfx_alignment"])
-    with span("判定声音来源"):
-        srcs = classify_sound_sources(breakdown)
-    breakdown["sound_sources"] = srcs
-    for t in breakdown["audio_plan"].get("plan", []):
-        if t["track"] == "music" and srcs.get("music"):
-            lean = srcs["music"]["leaning"]
-            t["source"] = srcs["music"]["source_zh"]
-            t["how"] = {"ai_generated": T("原曲倾向 AI 生成：用 Suno 等（capsule-cinema UniversalMusicGenerationTool）按风格/BPM/调性重新生成，MV 类连歌词一起按新内容写",
-                                          "The original track leans AI-generated: regenerate with Suno or similar (capsule-cinema UniversalMusicGenerationTool) matching style / BPM / key; for an MV, rewrite the lyrics for the new content too"),
-                        "existing_library": T("原曲倾向现成曲库配乐：按 BPM/情绪/调性在曲库检索同类曲，或用 AI 生成相近风格的免版权曲",
-                                              "The original track leans stock library music: search a library by BPM / mood / key for a similar track, or generate a royalty-free track in a similar style with AI"),
-                        "popular_song": T("原曲倾向现成知名歌曲：直接使用有版权风险，需要授权或换成相近风格的曲库/AI 曲",
-                                          "The original track leans a well-known song: using it as-is carries copyright risk; license it or swap in a library / AI track in a similar style")}[lean]
-        if t["track"] == "sfx" and srcs.get("sfx"):
-            t["source"] = srcs["sfx"]["source_zh"]
-            if srcs["sfx"]["leaning"] == "ai_native":
-                t["how"] = T("原片音效随 AI 视频片段一起生成：复刻时用支持原生音频的视频模型（Seedance 2.x / Veo 3.1 / Kling）直接出声，或视频生音效（HunyuanVideo-Foley）",
-                             "The original sound effects were generated together with the AI video clips: for the remake, use a video model with native audio (Seedance 2.x / Veo 3.1 / Kling), or video-to-SFX (HunyuanVideo-Foley)")
-        if t["track"] == "voice" and srcs.get("voice"):
-            t["source"] = srcs["voice"]["source_zh"]
+    # Keep voice, sound events and music placement. No independent origin attribution.
+    breakdown["sound_sources"] = {}
     from .visual import audio_timeline
 
     if audio.get("has_audio"):
@@ -1466,10 +1322,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
     if audio.get("voice", {}).get("present"):
         a_parts.append(T("人声", "voice"))
     if audio.get("music", {}).get("present"):
-        ms = srcs.get("music") or {}
-        a_parts.append(T("BGM {bpm}（{src}", "music {bpm} ({src}", bpm=T("无明显节拍", "no clear beat") if audio['music'].get('no_beat') else f"{audio['music'].get('tempo_bpm', '?')}BPM",
-                         src=ms.get('source_zh', T('来源待确认', 'source to confirm')))
-                       + (T("，倾向{m}", ", leaning {m}", m=MUSIC_ZH[ms['leaning']]) if ms.get("source") == "unknown" else "") + T("）", ")"))
+        tempo = audio["music"].get("tempo_bpm")
+        a_parts.append(f"BGM {tempo:g} BPM" if tempo else "BGM")
     sfx_all = [e for e in breakdown["audio_plan"].get("sfx_merged", []) if not e.get("in_scene")]  # the picture's own sound is not an effect to add
     n_maybe = sum(1 for e in sfx_all if e.get("confidence") == "low")
     if len(sfx_all) - n_maybe:

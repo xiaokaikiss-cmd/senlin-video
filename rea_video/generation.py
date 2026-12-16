@@ -40,10 +40,9 @@ UNKNOWN_IMAGES = 4  # a model that takes reference images without a stated limit
 REMIX_MIN_REF_S = 5.0  # reference video shorter than this per call is a motion / look reference, too short to carry a stretch of shots
 
 GEN_LABELS = ("ai_video", "cg_3d", "anim_2d")
-# generate = all: filmed and clipped shots are generated too (the user swaps people / products and remakes it by model);
-# code, screen and still inserts are still built locally
-ALL_GEN_LABELS = GEN_LABELS + ("live_action", "stop_motion", "film_footage", "avatar")
+# Whole-video remakes include graphic inserts, screen captures and stills in the shot list.
 INSERT_LABELS = ("code_render", "screen_capture", "still_motion", "static_hold")
+ALL_GEN_LABELS = GEN_LABELS + ("scene", "live_action", "stop_motion", "film_footage", "avatar") + INSERT_LABELS
 INTENT_FILE = Path("remake") / "intent.yaml"
 REDRAWN_DIR = Path("remake") / "redrawn"
 PROMPTS_FILE = Path("remake") / "prompts.json"
@@ -85,7 +84,7 @@ def clean_intent(d) -> dict:
     raw_gen = str(d.get("generate") or "").strip().lower()
     if raw_mode in VALID_MODES:
         mode = raw_mode
-    elif raw_gen == "all":
+    elif raw_gen == "all" or (not raw_mode and not raw_gen):
         mode = "ai"
     elif raw_gen == "none":
         mode = "shoot"
@@ -442,7 +441,7 @@ def _has_real_face(r: dict, person_shots: set[int]) -> bool:
     faces = r.get("faces")
     if isinstance(faces, (int, float)) and faces >= 0.15:
         return True
-    if lab in ("live_action", "film_footage"):
+    if lab in ("scene", "live_action", "film_footage"):
         if r["index"] in person_shots or performance.of(r):
             return True
         if faces is None:  # breakdown without face detection: be conservative on live/film shots
@@ -752,7 +751,7 @@ def build_unit(seg: list[dict], k: int, strategy: str, spec: dict, own: list[dic
     if missing:
         unit["prompt_missing"] = missing
     acting = [{"shot": r["index"], "line": performance.summary(a), "key": a["key"],
-               "how": performance.ROUTE_ZH[performance.route_kind(a, r["base"]["label"])]} for r in seg for a in [performance.of(r)] if a]
+               "how": performance.ROUTE_ZH[performance.route_kind(a)]} for r in seg for a in [performance.of(r)] if a]
     if acting:
         unit["acting"] = acting
     if unframed:
@@ -1266,7 +1265,7 @@ def rewrite_prompts(plan: dict, out: Path, client=None) -> dict[str, str]:
 
         client = make_client(Path(out) / "vlm_cache")
     if client is None:
-        raise RuntimeError("no LLM/VLM configured (set GEMINI_API_KEY or REA_VLM_BASE_URL / REA_VLM_API_KEY / REA_VLM_MODEL)")
+        raise RuntimeError("no LLM/VLM configured (set REA_GEMINI_MODEL + GEMINI_API_KEY or REA_VLM_BASE_URL / REA_VLM_API_KEY / REA_VLM_MODEL)")
     notes = plan.get("prompting") or {}
     fmt = notes.get("draft") or {}
     st = plan.get("strategy") or "frames"

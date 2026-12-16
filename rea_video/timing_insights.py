@@ -74,7 +74,7 @@ def progress(data, spans, notes):
     if model:
         counts.append(dict(name="模型任务已结束", done=model["done"], total=model["total"], unit="项"))
     current = data["runs"][-1]["name"]
-    if data["status"] == "等待看图":
+    if data["status"] in ("等待看图", "等待听音"):
         handoff = next((n for n in reversed(notes) if n["group"] == "handoff"), {})
         current = handoff.get("name", "等待看图")
         if handoff.get("pending"):

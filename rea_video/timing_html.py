@@ -119,17 +119,42 @@ def _requests(data):
 <th>结果</th></tr></thead><tbody>{rows}</tbody></table></div></details>"""
 
 
+def _handoffs(data):
+    if not data.get("gaps"):
+        return ""
+    rows = []
+    for gap in data["gaps"]:
+        labels = " · ".join(f'{_text(p["name"])} {_duration(p["seconds"])}' for p in gap["parts"])
+        rows.append(f'<tr><td>{_text(gap["name"])}</td><td>{_duration(gap["seconds"])}</td><td>{labels}</td></tr>')
+    events = []
+    for e in data.get("agent_events", []):
+        result = {"error": "失败", "ok": "完成", "cancelled": "取消"}.get(e["status"], "未知")
+        if e.get("http_status"):
+            result += f' · HTTP {_text(e["http_status"])}'
+        events.append(f'<tr><td>+{_duration(e["start_s"])}</td><td>{_text(e["name"])}</td>'
+                      f'<td>{_text(e["source"])}</td><td>{_duration(e["seconds"])}</td><td>{result}</td></tr>')
+    table = ""
+    if events:
+        table = (f'<details><summary>阶段、模型与工具明细 · {len(events)} 条</summary>'
+                 '<p>阶段内可能包含多次请求和并行操作，明细不能相加。模型请求含传输和服务处理。</p>'
+                 '<div class="scroll"><table><thead><tr><th>开始</th><th>操作</th><th>记录来源</th>'
+                 '<th>用时</th><th>结果</th></tr></thead><tbody>' + "".join(events) + '</tbody></table></div></details>')
+    return ('<section><h2>两步之间在做什么</h2><p>按交接时长排列。仅知阶段时，无法进一步区分网络、模型和人工等待。'
+            '每段只计算一次。</p><div class="scroll"><table><thead><tr><th>交接环节</th><th>用时</th>'
+            '<th>实测明细</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>' + table + '</section>')
+
+
 def render(data: dict) -> str:
     """Completed pages are inert. Only unfinished snapshots poll the same local file."""
     elapsed, steps = data["elapsed_s"], data["steps"]
     task = f'任务 {_text(data["task_id"])}' if data.get("task_id") else "自选目录"
     longest = max((s["seconds"] for s in steps), default=0)
     status = data["status"]
-    polling = status in ("运行中或中途停止", "等待看图")
+    polling = status in ("运行中或中途停止", "等待看图", "等待听音")
     refresh = '<meta http-equiv="refresh" content="15">' if polling else ""
     tip = ""
     if polling:
-        tip = "本页每 15 秒刷新一次。" + ("等待看图时，下一次运行后才有新记录。" if status == "等待看图" else
+        tip = "本页每 15 秒刷新一次。" + ("等待智能体时，下一次运行后才有新记录。" if status in ("等待看图", "等待听音") else
                                       "若记录时间一直不变，请检查程序是否已退出。")
     state = {"已完成": "ok", "出错": "bad", "已中断": "bad"}.get(status, "warn")
     caption = "进度快照 · 未记录结束" if status == "运行中或中途停止" else status
@@ -159,12 +184,12 @@ def render(data: dict) -> str:
 <div class="stats">
 <div>总耗时<b>{_duration(elapsed)}</b></div>
 <div>程序运行<b>{_duration(data["active_s"])}</b></div>
-<div>运行间隔合计<b>{_duration(data["gap_s"])}</b></div>
+<div>程序外用时<b>{_duration(data["gap_s"])}</b></div>
 </div>{_progress(data)}
 {f'<p class="live">{tip}</p>' if tip else ""}
 <div class="finding"><h2>{_text(findings[0])}</h2>{_messages(findings[1:]) if len(findings)>1 else ""}</div>
 {issues}</section>
-{_parts(data)}{_checks(data)}
+{_parts(data)}{_checks(data)}{_handoffs(data)}
 <section><h2>每一步用了多久</h2>
 <p>同一步骤重叠时只算一次。大步骤包含子步骤，下列用时不能相加。</p>
 {_requests(data)}{_shots(data.get("shots"))}

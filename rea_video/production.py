@@ -353,8 +353,8 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
 
     shots = b["shots"]
     intent = gen_mod.load_intent(out)
-    if (b.get("intent") or {}).get("mode") in ("ai", "shoot") and intent.get("mode") == "match":
-        intent = gen_mod.clean_intent({**intent, **b["intent"]})
+    if not (out / gen_mod.INTENT_FILE).is_file() and b.get("intent"):
+        intent = gen_mod.clean_intent(b["intent"])
     elif not intent.get("model") and (b.get("intent") or {}).get("model"):
         intent["model"] = b["intent"]["model"]
     b["intent"] = intent
@@ -388,7 +388,8 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
     reused = reused_footage(gen)
     from . import dance
 
-    motion = dance.motion_indices(b)  # the moves are the point: driven from the source motion, not generated from frames
+    whole = intent["mode"] == "ai"
+    motion = set() if whole else dance.motion_indices(b)
     hardcut_max = float((seg.get("multishot_hardcut_s") or {}).get("max", 10.0))
     g = gen_mod.plan_generation(b, model, intent, new_scene, style, set(reused) | motion,
                                 notes=planner.prompting.get((model or {}).get("id")), hardcut_max_s=hardcut_max)
@@ -419,6 +420,14 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
         if lim.get("no_audio_with_ref_video") and g["strategy"] in ("remix", "edit"):
             plan["audio_note"] = T("当前模型在传参考视频时不能同时开启原生音频：人声、音效和配乐全部单独准备后在后期混入（若需音画同出对白，可改选支持参考视频出声的模型或改走关键帧模式）",
                                    "sending a reference video disables native audio on this model: prepare voice, sound effects and music separately and mix them in post")
+        elif whole and lim["native_audio"]:
+            plan["audio_note"] = T("模型可以同时生成动作音效和环境声", "The model can generate action sound effects and ambience.")
+            if _talk_in(b, units):
+                plan["audio_note"] += T("。复刻对白时，按声音时间线核对台词、语气、口型和停顿。",
+                                        " Check dialogue, delivery, lip movements and pauses against the audio timeline.")
+            elif voice:
+                plan["audio_note"] += T("。检测到人声，尚无可对齐的台词，请对照原声核实。",
+                                        " Voice detected but no aligned transcript is available. Check the source audio.")
         elif lim["native_audio"]:
             plan["audio_note"] = T("模型可以同时生成动作音效和环境声", "the model can generate action sound effects and ambience along with the picture") + \
                 (semi() + (T("原片对白是随画面生成的：台词已按该模型格式放进提示词草稿", "the original dialogue was generated with the picture: spoken lines are formatted into the prompt drafts")
@@ -443,10 +452,10 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
     prompts = gen_mod.load_prompts(out)
     plan["prompts"] = {k: v for k, v in prompts.items() if any(u["id"] == k for u in units)}
     plan["checks"] = gen_mod.checks(plan, intent, prompts, plan.get("prompting"), gen_s, root=out)
-    plan["drive"] = [] if shoot_mode else dance.units(b)
+    plan["drive"] = [] if shoot_mode or whole else dance.units(b)
     plan["shoot"] = _setups([r for r in shots if r["base"]["label"] not in gen_labels], sig, thr, b, shoot_all=shoot_mode)
     code, cur = [], []
-    for r in shots + [None]:
+    for r in ([] if whole else shots) + [None]:
         if r is not None and r["base"]["label"] in CODE_LABELS:
             cur.append(r)
             continue
@@ -471,9 +480,9 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
         except (OSError, ValueError, TypeError):
             pass
     plan["local"] = [{"shot": r["index"], "label_zh": r["base"]["label_zh"], "duration": r["duration"]}
-                     for r in shots if r["base"]["label"] in LOCAL_LABELS]
-    plan["avatar"] = [r["index"] for r in shots if r["base"]["label"] == "avatar"]
-    plan["footage"] = footage_runs(shots)
+                     for r in shots if not whole and r["base"]["label"] in LOCAL_LABELS]
+    plan["avatar"] = [r["index"] for r in shots if not whole and r["base"]["label"] == "avatar"]
+    plan["footage"] = [] if whole else footage_runs(shots)
     plan["_labels"] = {r["index"]: r["base"]["label"] for r in shots}
     plan["summary"] = summary_line(plan, b)
     del plan["_labels"]
@@ -502,12 +511,8 @@ def _s(n: int) -> str:
 def summary_line(plan: dict, b: dict) -> str:
     bits = []
     if plan["units"]:
-        kinds: dict[str, int] = {}
-        for u in plan["units"]:
-            for i in u["shots"]:
-                lab = plan["_labels"][i]
-                kinds[lab] = kinds.get(lab, 0) + 1
-        what = " + ".join(T("{g} {v} 镜", "{v} {g} shot{s}", g=GEN_ZH.get(k, k), v=v, s=_s(v)) for k, v in kinds.items())
+        count = len({i for u in plan["units"] for i in u["shots"]})
+        what = T("{n} 镜", "{n} shot{s}", n=count, s=_s(count))
         nu = len(plan["units"])
         again = sum(len(u.get("reused") or []) for u in plan["units"])
         bits.append(T("{what} → {u} 个生成单元，按 {m} 格式预计生成 {c} 次（未提交）", "{what} → {u} generation unit{us} in {m} format, estimated {c} call{cs} (not submitted)",
@@ -653,11 +658,8 @@ def report_md(plan: dict) -> list[str]:
             L.append("")
     if plan["code"]:
         L += ["", T("### 代码合成", "### Code composition"), "",
-              T("让编程能力强的模型（如 Claude Opus 5.5 及以上、Gemini 4 系列）写代码重做成一个工程，可以参考 HyperFrames、Remotion 这类 HTML 视频框架：切点、转场和每镜关键帧照「节奏与关键帧」，版式、配色和元素照下面的场景；"
-                "文字、界面 100% 可控，改文案只改数据。",
-                "Have a strong coding model (such as Claude Opus 5.5 or later, or the Gemini 4 series) rebuild it in code as one project, optionally on an HTML video framework such as HyperFrames or Remotion: cuts, transitions and each shot's key "
-                "frames from \"Rhythm and key frames\", layout, colours and elements from the scenes below. Text and UI are 100% controllable, "
-                "changing copy is a data change."), ""]
+              T("按原片节奏和关键帧复现各层的布局、配色、文字与动效。",
+                "Use the cut timing and key frames to reproduce the layout, colours, text and motion."), ""]
         for c in plan["code"]:
             L.append(T("- {id}：镜头 {sh}（{a:.1f}–{z:.1f}s）", "- {id}: shots {sh} ({a:.1f}–{z:.1f}s)",
                        id=c["id"], sh=shot_ids(c["shots"]), a=c["start"], z=c["end"])

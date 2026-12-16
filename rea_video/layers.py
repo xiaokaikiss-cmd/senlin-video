@@ -272,7 +272,10 @@ def shot_label(shot: dict) -> str | None:
     base = (shot.get("base") or {}).get("label")
     if base:
         return base
-    probs = (shot.get("deterministic") or {}).get("probs") or {}
+    measured = shot.get("deterministic") or {}
+    if layout := (measured.get("facts") or {}).get("layout"):
+        return layout
+    probs = measured.get("probs") or {}
     return max(probs, key=probs.get) if probs else None
 
 

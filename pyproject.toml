@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rea-video"
-version = "0.1.1"
-description = "Reverse engineer any video: shot-level production-method forensics (live action / AI video / code render / mixed) and remake planning."
+version = "0.1.2"
+description = "Video remake plans, shot breakdowns, reference frames and Seedance 2.5 prompts."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -21,7 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 # Python ≤ 3.12 用 rapidocr-onnxruntime；它没有 3.13 及以上的版本，那里改用 rapidocr 3（同一个作者的新包）。
 # rapidocr-onnxruntime 会顺带装 opencv-python（带 GUI 的那套），和上面的 headless 抢同一个 cv2 目录；
-# scripts/install_skill.sh 装完会删掉它、重装 headless。手动安装见 setup.md。rapidocr 3 本身就用 headless。
+# 安装脚本保留已有环境。遇到冲突按 setup.md 在独立虚拟环境中修复。rapidocr 3 本身就用 headless。
 ocr = [
   "rapidocr-onnxruntime>=1.3,<2; python_version < '3.13'",
   "rapidocr>=3.4,<4; python_version >= '3.13'",
