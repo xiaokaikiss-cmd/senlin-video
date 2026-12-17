@@ -219,11 +219,17 @@ def build_remake_jobs(b: dict, bdir: Path, capsule_root: Path) -> Path:
     kept as the original. Refuses while the plan checks report an error (an image over the limit, a prompt that breaks
     the model's format...). Output dirs live under <capsule_root>/output/ to satisfy capsule-cinema's output guard."""
     from ..generation import checks, load_intent, load_prompts
+    from ..prompt_state import pending_units
 
     plan = b.get("production_plan") or {}
     plan = {**plan, "units": plan.get("units") or []}
     # the intent and the final prompts may have changed since the plan was written: check what will actually be sent
     prompts = load_prompts(bdir)
+    pending = pending_units(b, bdir, prompts)
+    if pending:
+        raise ValueError(T("{ids} 的替换内容已变，请核对提示词并重新运行 plan 后再导出。",
+                           "Asset changes in {ids}. Review the prompts and rerun plan before exporting.",
+                           ids=", ".join(pending)))
     cs = checks(plan, load_intent(bdir), prompts, plan.get("prompting"), sum(u["duration"] for u in plan["units"]), root=bdir) if plan["units"] else []
     errors = [c["msg"] for c in cs if c["level"] == "error"]
     if errors:

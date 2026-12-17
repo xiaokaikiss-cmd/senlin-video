@@ -141,16 +141,23 @@ def frame_at(track: FrameTrack, t: float) -> int:
     return int(min(track.n - 1, max(0, round(t * track.fps))))
 
 
-def speed(track: FrameTrack, a: int, z: int) -> np.ndarray:
-    """How fast the picture moves at each frame of [a, z), 0-1: the change in the most-changed block of a 12 x 8 grid
-    (a small subject moving counts as much as the whole frame), held over the animation's steps (drawings on twos or
-    threes repeat frames) and smoothed."""
+def block_changes(track: FrameTrack, a: int, z: int) -> np.ndarray:
+    """Raw motion. Each window starts at rest, even when it starts midway through the file."""
+    if (changes := getattr(track, "block_change", None)) is not None:
+        return np.concatenate(([0.0], changes[a + 1:z]))
     T = track.thumbs
 
     def block_max(i: int) -> float:
         d = np.abs(T[i].astype(np.float32) - T[i - 1].astype(np.float32))
         return float(cv2.resize(d, SPEED_GRID, interpolation=cv2.INTER_AREA).max()) / 255.0
-    raw = np.array([0.0] + [block_max(i) for i in range(a + 1, z)])
+    return np.array([0.0] + [block_max(i) for i in range(a + 1, z)])
+
+
+def speed(track: FrameTrack, a: int, z: int) -> np.ndarray:
+    """How fast the picture moves at each frame of [a, z), 0-1: the change in the most-changed block of a 12 x 8 grid
+    (a small subject moving counts as much as the whole frame), held over the animation's steps (drawings on twos or
+    threes repeat frames) and smoothed."""
+    raw = block_changes(track, a, z)
     hold = max(1, int(round(track.fps * 0.12)))
     held = np.array([raw[max(0, i - hold + 1):i + 1].max() for i in range(len(raw))])
     return np.convolve(held, np.ones(3) / 3, mode="same") if len(held) >= 3 else held

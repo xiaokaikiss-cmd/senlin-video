@@ -13,12 +13,14 @@ from .i18n import T
 from .classify import LABELS
 from . import aspects, narrative, performance
 from .narrative import ROLE_GUIDE
+from .plan import PROMPT_KEYS, SAVED_PROMPT_KEYS
 
-PERF_TEMPLATE = {"who": "", "emotion": "", "intensity": "", "face": "", "body": "", "arc": [], "voice": "", "key": False, "move": "", "movers": 0, "full_body": None, "backdrop": "", "en": ""}
+PERF_TEMPLATE = {"who": "", "emotion": "", "intensity": "", "face": "", "body": "", "arc": [], "voice": "", "key": False, "move": "", "movers": 0, "full_body": None, "backdrop": ""}
 AGENT_WEIGHT = 0.85  # agent answers are softened toward uniform before fusion
 IMAGE_SOURCES = ("ai_image", "photo", "graphic", "screenshot", "unknown")
 EDIT_KINDS = ("face_swap", "lip_sync", "restyle", "outfit_swap", "bg_replace", "object_edit", "beautify")
-ASSET_KINDS = ("real_footage", "photo", "screenshot", "screen_recording", "product_photo", "logo", "ai_image")
+ASSET_KINDS = ("video_clip", "photo", "screenshot", "screen_recording", "product_photo", "logo")
+SAVED_ASSET_KINDS = ASSET_KINDS + ("real_footage", "ai_image")
 
 ASPECT_GUIDE = aspects.review_guide()
 
@@ -31,14 +33,14 @@ INSTRUCTIONS = f"""逐镜核对复刻画面，把答案写入 review_answers.jso
 需要细看时运行顶层的 zoom_cmd，把 {{start}} {{end}} {{id}} 换成该镜头的值。
 priority=high 表示需要留意大幅度动作。没看过的镜头保留空白，apply-review 会跳过。
 
-逐镜填写 description（主体、动作、场景、运镜；代码渲染画面写清图形元素是什么（粒子/渐变/图表/卡片/文字/矢量图形）、拼成什么形状、颜色、怎么动、文字和数字组件在哪。有 images.strip 关键帧条时结合各帧核对动效，例如"1–12：圆角图标卡片，依次弹入"）、embedded_assets（需要的参考素材，如截图、照片、片段或 Logo，填写 kind 和 description，kind 取 {"|".join(ASSET_KINDS)}）。
+逐镜填写 description（主体、动作、场景、运镜；图形和动效画面写清图形元素是什么（粒子/渐变/图表/卡片/文字/矢量图形）、拼成什么形状、颜色、怎么动、文字和数字组件在哪。有 images.strip 关键帧条时结合各帧核对动效，例如"1–12：圆角图标卡片，依次弹入"）、embedded_assets（需要的参考素材，如截图、照片、片段或 Logo，填写 kind 和 description，kind 取 {"|".join(ASSET_KINDS)}）。
 某个镜头其实是多刀合并的（暗底图形卡和暗底口播交替时，切点分数低容易被合成一个长镜头）就加 split_suggestion：
 {{"cuts": [切点秒数], "note": "看到的交替结构"}}。非合并段留空。
 画面里拍到了带字的东西（手机屏幕、包装、招牌）时填 overlay_text：这一镜后期加上去的字幕、花字、标注原文列表（画面本身的字不要写），报告会把其余 OCR 文字当成画面内容；没有这种情况就不填。
 同一段成片在片中出现不止一次（开头先放一段成片当预告、结尾完整放；或中途回放），在较短的那一处填 same_clip_as：另一处的镜头号（整数），复刻时只生成一次；不是就不要填。
 每镜填写 replication。image_prompt（复刻首帧的<PROMPT_LANG>图像提示词：景别、机位高度和俯仰角、主体在画面里的位置和朝向、主体，以及四维质感——①渲染介质［严格区分无描边 3D CG 光追硬表面/次表面渲染、真机实拍光学、2.5D 厚涂插画、2D 线稿平涂，严禁把无描边 3D CG 泛化写成二次元/插画］②材质微观肌理［皮肤纹理、织物经纬、金属磨损、流体植被细节］③光影反差［高反差暗调逆光、柔光漫射、轮廓高光］④镜头光学特征［前景遮挡失焦、大光圈散景光斑 Bokeh、边缘辉光 Bloom］；有人物时写首帧自然表情）、
-video_prompt（复刻该镜头的<PROMPT_LANG>视频提示词：先看 sheet 关键帧首尾变化，再参考每镜实测 `motion` 字段里的 `camera_traj`、`net_zoom_pct` 与 `motion_regime`（camera_traj 只是线索：人物前后移动、手持晃动和漏检的切镜都会让它误报，和画面对不上时以画面为准），写清景别、机位角度、主体位置、动作过程、环境次级物理动态、结束状态与运镜方向幅度；推和拉不要写反；当 `motion_regime=anchored_pose` 时说明主体核心姿态与朝向保持锚定，动态来自 3D 视差运镜及风吹发丝衣摆/粒子流体/光影微动，足量写出真实次级物理张力但严禁凭空脑补转身、迈步或抬手等未发生的大幅肢体动作；当 `motion_regime=articulated_action` 时如实写清起止帧间的姿态变化轨迹与结束落幅；面部表情保持克制自然，只写想要的内容，不写否定句）、video_prompt_en（英文版）、
-motion_prompt（首帧/首尾帧模式下的纯动态提示词：只写实测与可见的运动过程、次级物理动态、结束状态和运镜方向幅度，不重复描述首帧图里已有的外貌、场景和光线）、motion_prompt_en（英文纯动态版）。
+video_prompt（复刻该镜头的<PROMPT_LANG>视频提示词：先看 sheet 关键帧首尾变化，再参考每镜实测 `motion` 字段里的 `camera_traj`、`net_zoom_pct` 与 `motion_regime`（camera_traj 只是线索：人物前后移动、手持晃动和漏检的切镜都会让它误报，和画面对不上时以画面为准），写清景别、机位角度、主体位置、动作过程、环境次级物理动态、结束状态与运镜方向幅度；推和拉不要写反；当 `motion_regime=anchored_pose` 时说明主体核心姿态与朝向保持锚定，动态来自 3D 视差运镜及风吹发丝衣摆/粒子流体/光影微动，足量写出真实次级物理张力但严禁凭空脑补转身、迈步或抬手等未发生的大幅肢体动作；当 `motion_regime=articulated_action` 时如实写清起止帧间的姿态变化轨迹与结束落幅；面部表情保持克制自然，只写想要的内容，不写否定句）、
+motion_prompt（首帧/首尾帧模式下的<PROMPT_LANG>纯动态提示词：只写实测与可见的运动过程、次级物理动态、结束状态和运镜方向幅度，不重复描述首帧图里已有的外貌、场景和光线）。
 这些提示词会被合并进「生成单元」的多镜头提示词，所以每镜只写这一镜的内容，统一的风格和场景描述写在 description 里即可。
 
 写实镜头结合画面补充 aspects（景别、机位、光线、调色），纯图形或界面可以略过。
@@ -131,7 +133,7 @@ def build_tasks(breakdown: dict, out_dir: str) -> tuple[dict, dict]:
                       "text": [{"id": c["id"], "kind": ""} for c in txt[:80]], "missed": []}
     instructions = INSTRUCTIONS.replace("<PROMPT_LANG>", "英文" if breakdown.get("lang") == "en" else "中文")
     if breakdown.get("lang") == "en":
-        instructions += "\n\n报告语言是英文：description、image_prompt、video_prompt 和其他自由文本都用英文写（video_prompt_en 可以和 video_prompt 相同）。"
+        instructions += "\n\n报告语言是英文，description、replication 和其他自由文本都用英文写。"
     # run from the package directory: `tiles .` finds the video, so this file carries no local path
     tasks = {"instructions": instructions, "video": Path(str(video)).name, "storyboard": "storyboard.jpg",
              "zoom_cmd_cwd": "package root",
@@ -147,7 +149,7 @@ def build_tasks(breakdown: dict, out_dir: str) -> tuple[dict, dict]:
     answers = {"by": "", "shots": [{"id": s["id"], "time": f"{s['start']:.2f}-{s['end']:.2f}",
                                      "description": "", "narrative": {"role": "", "point": ""}, "embedded_assets": [],
                                      "same_clip_as": None,
-                                     "replication": {"image_prompt": "", "video_prompt": "", "video_prompt_en": "", "motion_prompt": "", "motion_prompt_en": ""},
+                                     "replication": dict.fromkeys(PROMPT_KEYS, ""),
                                      "aspects": {}, "performance": {}} for s in shots],
                "aspects": video_aspects,
                "story": {"summary": "", "hook": "", "highlights": [""]},
@@ -176,10 +178,10 @@ def _clean_split(sp) -> tuple[dict | None, str | None]:
     return {"cuts": sorted(cuts)[:12], "labels": list(labels_in)[:12], "note": str(sp.get("note", ""))[:300]}, None
 
 
-def _clean(ans: dict) -> tuple[dict | None, str | None]:
+def _clean(ans: dict, *, source_analysis: bool = True) -> tuple[dict | None, str | None]:
     # Compatibility with saved reviews. A blank vote is neutral and must not hide real observations.
     raw, soft = {}, {}
-    probs = ans.get("label_probs")
+    probs = ans.get("label_probs") if source_analysis else None
     if probs:
         if not isinstance(probs, dict):
             return None, "label_probs 不是一个对象"
@@ -196,13 +198,13 @@ def _clean(ans: dict) -> tuple[dict | None, str | None]:
         if total:
             raw = {k: round(v / total, 3) for k, v in vals.items()}
             soft = {k: AGENT_WEIGHT * v / total + (1 - AGENT_WEIGHT) / len(LABELS) for k, v in vals.items()}
-    src = ans.get("image_source") if ans.get("image_source") in IMAGE_SOURCES else "unknown"
+    src = ans.get("image_source") if source_analysis and ans.get("image_source") in IMAGE_SOURCES else "unknown"
     rep_in = ans.get("replication") if isinstance(ans.get("replication"), dict) else {}
-    rep = {k: rep_in[k].strip() for k in ("image_prompt", "video_prompt", "video_prompt_en", "motion_prompt", "motion_prompt_en")
+    rep = {k: rep_in[k].strip() for k in SAVED_PROMPT_KEYS
            if isinstance(rep_in.get(k), str) and rep_in[k].strip()}
     assets = []
     for e in ans["embedded_assets"] if isinstance(ans.get("embedded_assets"), list) else []:
-        if isinstance(e, dict) and e.get("kind") in ASSET_KINDS:
+        if isinstance(e, dict) and e.get("kind") in SAVED_ASSET_KINDS:
             assets.append({"kind": e["kind"], "description": str(e.get("description", "")),
                            "is_real_material": bool(e.get("is_real_material", e["kind"] != "ai_image"))})
     split, err = _clean_split(ans.get("split_suggestion"))
@@ -243,6 +245,9 @@ def apply_answers(breakdown: dict, answers: dict, by: str | None = None) -> dict
         answers = {}
     by = by or answers.get("by") or "agent"
     recs = {r["id"]: r for r in breakdown["shots"]}
+    # Older saved reviews can contain votes. In prompt-only tasks, consume the
+    # shot observations without treating a source vote as a completed review.
+    source_analysis = (breakdown.get("intent") or {}).get("mode") != "ai"
     shots_in = answers.get("shots") or []
     if not isinstance(shots_in, list):
         problems.append("shots 不是一个列表，跳过")
@@ -260,7 +265,7 @@ def apply_answers(breakdown: dict, answers: dict, by: str | None = None) -> dict
         if not known:
             problems.append(f"{sid}: 没有这个镜头")
             continue
-        clean, err = _clean(ans)
+        clean, err = _clean(ans, source_analysis=source_analysis)
         if err:
             problems.append(f"{sid}: {err}")
             continue

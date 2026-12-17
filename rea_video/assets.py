@@ -207,8 +207,9 @@ def _dedupe(found: list[dict]) -> list[dict]:
     return keep
 
 
-def material_summary(label: str, image_source: str | None, embedded: list[dict], vlm: dict | None, moving: bool = True) -> dict:
-    """Shot-level origin: real (user-supplied) material vs AI-generated vs maker-rendered."""
+def material_summary(label: str, image_source: str | None, embedded: list[dict], vlm: dict | None, moving: bool = True,
+                     *, source_analysis: bool = True) -> dict:
+    """Collect visible assets and references. Only legacy modes attribute the origin of the shot."""
     items: list[dict] = []
     if label == "live_action":
         items.append({"kind": "real_footage", "region": "full", "real_material": True})
@@ -248,7 +249,10 @@ def material_summary(label: str, image_source: str | None, embedded: list[dict],
     vlm_origin = (vlm or {}).get("material_origin")
     real = [i for i in items if i.get("real_material")]
     uncertain = [i for i in items if i.get("real_material") is None]
-    if label in ("ai_video", "avatar"):
+    if not source_analysis:
+        # Keep the asset flags used by the replacement planner, independently of provenance.
+        base = "unknown"
+    elif label in ("ai_video", "avatar"):
         base = "ai_generated"
     elif label in ("code_render", "cg_3d"):
         base = "rendered"
@@ -264,7 +268,7 @@ def material_summary(label: str, image_source: str | None, embedded: list[dict],
         base = "real"
     else:
         base = "unknown"
-    if vlm_origin in ("real", "ai_generated", "rendered", "mixed"):
+    if source_analysis and vlm_origin in ("real", "ai_generated", "rendered", "mixed"):
         base = vlm_origin if base == "unknown" else base
     origin = base
     if real and base in ("ai_generated", "rendered"):

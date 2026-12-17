@@ -1,4 +1,6 @@
-# Decomposition method: how a shot's production method is judged
+# Legacy reference · Decomposition method: how a shot's production method is judged
+
+> This page explains older reports. For new tasks, follow the [remake workflow](cli.md) to review shots, motion and sound and prepare prompts for the entire video.
 
 Goal: for each shot, give the production method of the base picture, the overlays, the evidence and a confidence, then a remake route.
 

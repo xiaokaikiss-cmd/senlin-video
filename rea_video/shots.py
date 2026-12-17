@@ -40,6 +40,7 @@ class FrameTrack:
     times: np.ndarray | None = field(repr=False, default=None)  # per-frame pts (s) for variable frame rate; None = i / fps
     duration: float = 0.0      # video length (s); 0 = unknown
     last_frame_end: float | None = None  # measured packet end, not cadence extrapolation
+    block_change: np.ndarray | None = field(repr=False, default=None)  # raw per-frame survey motion, before smoothing
 
     @property
     def n(self) -> int:
@@ -116,8 +117,10 @@ def _hist(bgr: np.ndarray) -> np.ndarray:
 def build_track(path: str, info: VideoInfo) -> FrameTrack:
     hist_d, pix_d, chg, luma, thumbs, hists = [], [], [], [], [], []
     prev_h = prev_g = prev_c = None
+    prev_std = 0.0
     for bgr in iter_frames(path, info, THUMB_W):
         g = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        std = float(g.std())
         h = _hist(bgr)
         if prev_h is None:
             hist_d.append(0.0)
@@ -127,12 +130,12 @@ def build_track(path: str, info: VideoInfo) -> FrameTrack:
             d = np.abs(g - prev_g)
             hist_d.append(float(cv2.compareHist(prev_h, h, cv2.HISTCMP_BHATTACHARYYA)))
             pix_d.append(float(d.mean() / 255.0))
-            thr = max(6.0, 0.35 * float(min(g.std(), prev_g.std())))
+            thr = max(6.0, 0.35 * min(std, prev_std))
             # changed pixels are counted on brightness, except when one side is a flat card: two cards of the same
             # luminance but a different hue (a red and a dark-green one, say) differ by one grey level, so no luma
             # threshold sees the cut, while a colourful texture that drifts or gets a box stuck over it would split
             # into shots if colour counting were used everywhere
-            if g.std() < FLAT_STD or prev_g.std() < FLAT_STD:
+            if std < FLAT_STD or prev_std < FLAT_STD:
                 dc = np.abs(bgr.astype(np.float32) - prev_c).max(axis=2)
                 chg.append(float((dc > thr).mean()))
             else:
@@ -141,6 +144,7 @@ def build_track(path: str, info: VideoInfo) -> FrameTrack:
         thumbs.append(g.astype(np.uint8))  # lossless (gray of uint8 frames); 4x less memory on long videos
         hists.append(h)
         prev_h, prev_g, prev_c = h, g, bgr.astype(np.float32)
+        prev_std = std
     fps = info.fps if info.fps > 0 else 30.0
     times, last_frame_end = frame_timing(path, len(luma), fps)
     # ffmpeg auto-selects the decoder stream; v:0 timing is unambiguous only

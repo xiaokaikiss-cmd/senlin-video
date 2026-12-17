@@ -4,10 +4,8 @@ Stored as plain files in $REA_VIDEO_HOME (default ~/.rea-video):
   prefs.json        default flags (engine, vlm, env_file, stems, reviewer) and free-text notes for agents
   corrections.jsonl one line per correction: what the tools / VLM / agent said, what the user says is right
 
-Corrections are used in three ways and never silently change the classifier weights:
-  1. applied to that video at once, and again whenever the same file is decomposed later;
-  2. shown as hints in review tasks and `summary` ("users often correct cg_3d -> ai_video");
-  3. exported as eval labels (`rea-video memory --export-labels`), so rule changes are measured on them.
+The remake workflow reads preferences and user notes only. Previous corrections
+remain available through `rea-video memory --history` and `--export-labels`.
 """
 from __future__ import annotations
 
@@ -29,7 +27,7 @@ PREF_KEYS = {
     "ocr_lang": "字幕/花字 OCR 的语言：zh（中英，默认）/ en（纯英文，首次使用自动下载约 8 MB 识别模型）/ ja（日文，首次使用自动下载约 10 MB 识别模型）/ ko（韩文，首次使用自动下载约 14 MB 识别模型）",
     "asr_lang": "本地语音识别的语言：auto（SenseVoice 自动识别中/英/日/韩/粤，默认）/ bn（孟加拉语，首次使用自动下载约 90 MB 识别模型）",
     "capsule_root": "capsule-cinema 仓库位置（remake-plan / remake-run / capsule-draft 的 --capsule-root；也可设 $CAPSULE_CINEMA_ROOT）",
-    "lang": "报告和结论的语言：zh（默认）/ en；agent 应按用户提问的语言选，用户明确指定时以指定为准",
+    "lang": "分镜和复刻报告的语言：zh（默认）/ en；agent 应按用户提问的语言选，用户明确指定时以指定为准",
 }
 PREF_KEYS_EN = {
     "engine": "default video engine for remake plans (--engine of decompose / remake-plan)",
@@ -40,7 +38,7 @@ PREF_KEYS_EN = {
     "ocr_lang": "caption OCR language: zh (Chinese and English, default) / en (English only, downloads about 8 MB on first use) / ja (Japanese, downloads about 10 MB on first use) / ko (Korean, downloads about 14 MB on first use)",
     "asr_lang": "local speech recognition language: auto (SenseVoice detects Chinese / English / Japanese / Korean / Cantonese, default) / bn (Bengali, downloads about 90 MB on first use)",
     "capsule_root": "capsule-cinema repo location (--capsule-root of remake-plan / remake-run / capsule-draft; or set $CAPSULE_CINEMA_ROOT)",
-    "lang": "language of reports, verdicts, CLI help and messages: zh (default) / en; agents follow the language of the request, and an explicit choice wins",
+    "lang": "language of reports, shot breakdowns, CLI help and messages: zh (default) / en; agents follow the language of the request, and an explicit choice wins",
 }
 ON_OFF = ("on", "off")
 HINT_MIN = 2  # a correction pattern becomes a hint once it has been seen this many times, in this many different videos
@@ -250,14 +248,17 @@ def hint_for(tool_label: str, pats: list[dict]) -> str | None:
                        for p in hits) + T("，请重点核对", "; check this one carefully")
 
 
-def summary_lines() -> list[str]:
+def summary_lines(*, history: bool = False) -> list[str]:
     prefs = load_prefs()
-    cs = load_corrections()
     lines = [U("记忆目录: {h}", "Memory dir: {h}", h=home())]
     set_prefs = {k: v for k, v in prefs.items() if k in PREF_KEYS}
     lines.append(U("偏好: ", "Preferences: ") + (U("，", ", ").join(f"{k}={v}" for k, v in set_prefs.items()) if set_prefs else U("（未设置）", "(none set)")))
     for i, n in enumerate(prefs.get("notes", []), 1):
         lines.append(U("  说明 {i}: {n}", "  Note {i}: {n}", i=i, n=n))
+    if not history:
+        return lines
+
+    cs = load_corrections()
     if not cs:
         lines.append(U("纠正: 还没有记录（用户指出判错时运行 rea-video correct）", "Corrections: none yet (run rea-video correct when the user points out a wrong call)"))
         return lines

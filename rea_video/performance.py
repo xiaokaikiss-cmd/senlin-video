@@ -34,8 +34,7 @@ GUIDE = """画面里有人物、动物、卡通角色或数字人在表演（脸
 - move：只有大幅度的全身动作本身就是看点时才填（dance 舞蹈 / fight 打斗 / sport 健身运动），用于还原全身动作。这些都留空：带货、口播、讲解里的手势和展示商品，试穿转身、变装，走路、拿东西；全程唱歌或说话、身体只是小幅度动（点头、摆手、轻晃）的也留空，对口型 / 数字人就能做
 - movers：move 不为空时，画面里同时在做这套动作的人数（整数）
 - full_body：move 不为空时，做动作的人头到脚是不是整个都在画面里（true / false），手或脚经常出画就是 false
-- backdrop：move 不为空时，人背后的背景：clean（纯色、简单室内、干净的墙或天空）或 busy（街道、人群、杂物多、有别的人在动）
-- en：把 face、body、arc 合成一句英文，只写看得见的动作，不写情绪词（"eyes slightly red, corners of the mouth pressed down; at 1.5s she looks up"），给英文提示词用；上面几项已经是英文时留空"""
+- backdrop：move 不为空时，人背后的背景：clean（纯色、简单室内、干净的墙或天空）或 busy（街道、人群、杂物多、有别的人在动）"""
 
 
 def intensity_code(v) -> str:
@@ -92,8 +91,10 @@ def clean(v) -> dict | None:
     out = {"who": _txt(v.get("who"), 30), "emotion": _txt(v.get("emotion"), 20), "intensity": intensity_code(v.get("intensity")),
            "face": _txt(v.get("face")), "body": _txt(v.get("body")), "arc": sorted(arc, key=lambda a: a["t"])[:6],
            "voice": _txt(v.get("voice"), 100), "key": v.get("key") is True or str(v.get("key")).lower() == "true",
-           **_move(v),
-           "en": _txt(v.get("en"), 240) if _txt(v.get("en"), 240).isascii() else ""}
+           **_move(v)}
+    legacy_en = _txt(v.get("en"), 240)
+    if legacy_en and legacy_en.isascii():
+        out["en"] = legacy_en
     if not any(out.get(k) for k in ("emotion", "face", "body", "arc", "voice", "move")):
         return None
     return out

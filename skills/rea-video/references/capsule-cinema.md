@@ -42,6 +42,6 @@ rea-video capsule-draft out/ref/breakdown.json --capsule-root $CC --capsule-name
 - jobs.json 里每个任务的 `executor` 取值：
   - `capsule_cinema`：调模型生成
   - `local_ffmpeg`：静态图本地重建
-  - `keep_original`：保留原片，比如代码渲染、录屏、真实素材
-- `user_assets`：这个镜头需要用户提供的真实素材。生成结果只是近似，要提醒用户。
+  - `keep_original`：保留原片对应片段
+- `user_assets`：这个镜头需要用户提供的素材。生成结果只是近似，要提醒用户。
 - `capsule-draft`：通过 capsule-cinema 自带的 `tool_factory` 注入拆解结果，不改 capsule-cinema 代码，生成的配方草稿默认是 `review_required`。

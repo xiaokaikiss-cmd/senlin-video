@@ -1,4 +1,4 @@
-<!-- senlin-video 0.1.2 · 更新复刻流程、安装检查与耗时诊断 -->
+<!-- senlin-video 0.1.3 · 精简复刻流程，复用未变素材，默认只写中文提示词 -->
 # senlin-video 命令行参考
 
 日常使用可以直接把视频交给智能体，例如“帮我复刻这条视频，整片按 Seedance 2.5 编排提示词，保留人物动作、台词和运镜”。智能体按 [操作流程](../skills/rea-video/SKILL.md) 调用本机的 `rea-video`。项目名为 senlin-video，命令和技能目录沿用 `rea-video`。
@@ -146,6 +146,5 @@ rea-video timing "A/timing.html" "B/timing.html"
 | 按需关闭某项处理 | `--no-asr` 关闭本地转写，`--no-speakers` 跳过区分说话人，`--no-stems` 跳过音轨分离，`--no-ocr` 或 `--no-packaging` 跳过相应画面文字或包装分析。 |
 | 单独分离声音 | `rea-video stems "ref.mp4"`，可在新任务目录的 `stems/` 查看音轨 |
 | 放大一段动作 | `rea-video tiles "ref.mp4" --start 12.3 --end 13.1 --every 0.1 -o "$OUT/check.jpg"` |
-| 按场景导出画面图层 | `rea-video frames "$OUT"`，用 `--all` 处理全部镜头 |
 | 导出分镜 PDF | `rea-video pdf "$OUT"`，需要本地 Chrome、Chromium 或 Edge |
 | 供下游程序读取 | 查看 `breakdown.json` 和 [拆片包](videomd.md) 中的 `VIDEO.md`、`video/` |

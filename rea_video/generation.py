@@ -377,7 +377,7 @@ def _motion_text(r: dict, en: bool = False) -> str:
     """Motion-only text for first/last-frame image-to-video: prefers an explicit motion_prompt, else strips static
     framing prefixes from the video prompt so the text does not repeat what the input frame already shows."""
     p = shot_prompts(r)
-    if en:
+    if en and lang() != "en":
         if p.get("motion_prompt_en"):
             return p["motion_prompt_en"]
         base = p.get("video_prompt_en") or ""
@@ -450,12 +450,13 @@ def _has_real_face(r: dict, person_shots: set[int]) -> bool:
 
 
 def _brief(seg: list[dict], keyframe_tag: dict[int, str], b: dict | None = None,
-           want_dialogue: bool = False, want_sfx: bool = False) -> list[dict]:
+           want_dialogue: bool = False, want_sfx: bool = False, *, english_draft: bool = False) -> list[dict]:
     person_shots = {s for c in (entities.cast(b).get("characters") or []) if c.get("kind") == "person" for s in (c.get("shots") or [])} if b else set()
     out, acc = [], 0.0
     for r in seg:
         act = performance.of(r)
         mv_loc, mv_en = camera_move_words(r)
+        fr_loc, fr_en = framing_words(r)
         dlg, sfx = _shot_audio(b, r, want_dialogue, want_sfx)
         has_face = _has_real_face(r, person_shots)
         out.append({"shot": r["index"], "time": [round(r["start"], 3), round(r["end"], 3)], "at": round(acc, 3),
@@ -463,15 +464,17 @@ def _brief(seg: list[dict], keyframe_tag: dict[int, str], b: dict | None = None,
                     "source": shot_description(r),
                     "action": with_acting(_shot_text(r), act, en=lang() == "en"),
                     "motion": with_acting(_motion_text(r, en=lang() == "en"), act, en=lang() == "en"),
-                    "framing": framing_words(r)[0], "camera_move": mv_loc,
-                    "action_en": with_acting(shot_prompts(r).get("video_prompt_en") or "", act, en=True),
-                    "motion_en": with_acting(_motion_text(r, en=True), act, en=True),
-                    "framing_en": framing_words(r)[1], "camera_move_en": mv_en,
+                    "framing": fr_loc, "camera_move": mv_loc,
                     "bracket": hailuo_bracket(r), "real_face": has_face,
                     "composition": keyframe_tag.get(r["index"]),
                     **({"dialogue": dlg} if dlg else {}),
                     **({"sfx": sfx} if sfx else {}),
                     **({"acting": performance.summary(act)} if act else {})})
+        if english_draft and lang() != "en":
+            # Legacy bilingual answers can still serve an explicitly English format.
+            out[-1].update(action_en=with_acting(shot_prompts(r).get("video_prompt_en") or "", act, en=True),
+                           motion_en=with_acting(_motion_text(r, en=True), act, en=True),
+                           framing_en=fr_en, camera_move_en=mv_en)
         acc += r["duration"]
     return out
 
@@ -528,6 +531,11 @@ def _tail_lines(raw_tail: list[str] | None, brief: list[dict], ambience: str = "
     return out
 
 
+def _draft_language(fmt: dict | None, lint_rules: dict | None) -> str:
+    target = (lint_rules or {}).get("language")
+    return (fmt or {}).get("lang") or (target if target in ("zh", "en") else lang())
+
+
 def _draft(strategy: str, refs: list[dict], brief: list[dict], swaps: list[dict], style, fmt: dict | None = None,
            ambience: str = "", lint_rules: dict | None = None, video_ref: str = "source") -> str:
     """A prompt from the brief: what to keep, what changes, shot by shot. `fmt` (the model's `draft` block in
@@ -538,7 +546,7 @@ def _draft(strategy: str, refs: list[dict], brief: list[dict], swaps: list[dict]
     if not raw.get("tail") and "overall_soundscape:" in (lrules.get("require") or []):
         raw.setdefault("negatives_line", False)
         raw["tail"] = ["overall_soundscape: Only the natural sounds of the actions on screen.", "non_diegetic_music: N/A"]
-    dl = raw.get("lang") or (lrules.get("language") if lrules.get("language") in ("zh", "en") else None) or lang()
+    dl = _draft_language(raw, lrules)
     with using(dl):
         # any field may be split by language ({zh: …, en: …}); a field missing for this language falls back to the generic shape
         fmt = {k: (v.get(lang()) if isinstance(v, dict) else v) for k, v in raw.items()}
@@ -584,7 +592,7 @@ def _draft(strategy: str, refs: list[dict], brief: list[dict], swaps: list[dict]
                 elif strategy == "frames":
                     text = (x.get("motion_en") if en and x.get("motion_en") else x.get("motion") or x.get("action")) \
                         or T("（缺镜头描述：先看图复核补写）", "(no description: write one in the image review)")
-                    mv = x.get("camera_move_en") if en else x.get("camera_move")
+                    mv = x.get("camera_move_en", x.get("camera_move")) if en else x.get("camera_move")
                     if fmt.get("camera_brackets") and x.get("bracket") and "[" not in text:
                         text = f"{x['bracket']} {text}"
                     elif mv and mv.lower() not in text.lower():
@@ -592,7 +600,7 @@ def _draft(strategy: str, refs: list[dict], brief: list[dict], swaps: list[dict]
                 else:
                     text = (x.get("action_en") if en and x.get("action_en") else x["action"]) \
                         or T("（缺镜头描述：先看图复核补写）", "(no description: write one in the image review)")
-                    framing = x.get("framing_en") if en else x.get("framing")
+                    framing = x.get("framing_en", x.get("framing")) if en else x.get("framing")
                     if strategy == "keyframes" and not x.get("composition") and framing:
                         text = framing + T("。", ". ") + text
                     if x.get("composition"):
@@ -737,7 +745,8 @@ def build_unit(seg: list[dict], k: int, strategy: str, spec: dict, own: list[dic
     vsrc = (((b or {}).get("sound_sources") or {}).get("voice") or {}).get("source")
     want_dlg = can_audio and (vsrc == "ai_video_native" or bool(((b or {}).get("intent") or {}).get("native_dialogue")))
     ambience = str(((b or {}).get("whole_video_vlm") or {}).get("ambience") or "")
-    brief = _brief(seg, keyframe_tag, b=b, want_dialogue=want_dlg, want_sfx=can_audio)
+    brief = _brief(seg, keyframe_tag, b=b, want_dialogue=want_dlg, want_sfx=can_audio,
+                   english_draft=_draft_language(fmt, lint_rules) == "en")
     call_s = call_seconds(spec, dur / parts, refs=bool(refs))
     unit = {"id": f"G{k}", "kind": "generate", "strategy": strategy, "video_ref": eff_vref, "label": label, "label_zh": LABEL_ZH[label],
             "shots": [r["index"] for r in seg], "start": round(t0, 3), "end": round(t1, 3), "duration": dur, "ranges": ranges,
@@ -793,6 +802,46 @@ def _fallback_image_prompt(r: dict, style_str: str, aspect_ratio: str) -> str:
     return sep.join(x.rstrip("。. ") for x in bits)
 
 
+def _character_refs(cast: dict, gen_ids: list[int], swaps: list[dict]) -> tuple[
+        dict[int, tuple[str, set[int]]], dict[int, list[tuple[int, str]]], set[int]]:
+    """Scope unambiguous character swaps to their shots. Other swaps retain their original scope."""
+    from .prompt_state import asset_key as key
+
+    chars = cast.get("characters") or []
+    # Match whole labels only. A reference for 女主的外套 cannot establish 女主's identity.
+    owners: dict[str, set[int]] = {}
+    for i, ch in enumerate(chars):
+        for field in ("id", "name", "role"):
+            if label := key(ch.get(field)):
+                owners.setdefault(label, set()).add(i)
+    for group, field in (("props", "name"), ("scenes", "where"), ("scenes", "id")):
+        for item in cast.get(group) or []:
+            owners.pop(key(item.get(field)), None)
+
+    assigned: dict[int, tuple[str, set[int]]] = {}
+    anchors: dict[int, list[tuple[int, str]]] = {}
+    anchor_shots: set[int] = set()
+    for i, ch in enumerate(chars):
+        if swaps and ch.get("kind") == "product":
+            continue
+        visible = set(ch.get("shots") or [])
+        if not visible:
+            continue
+        name = next((str(ch[f]) for f in ("name", "role", "id") if owners.get(key(ch.get(f))) == {i}),
+                    str(ch.get("name") or ch.get("id") or T("主角", "character")))
+        has_image = False
+        for j, swap in enumerate(swaps):
+            if owners.get(key(swap.get("from"))) == {i}:
+                assigned[j] = (name, visible)
+                has_image |= bool(swap.get("image"))
+        shots = [idx for idx in gen_ids if idx in visible]
+        if not has_image and len(shots) >= 2:
+            anchor_shots.add(shots[0])
+            for idx in shots[1:]:
+                anchors.setdefault(idx, []).append((shots[0], name))
+    return assigned, anchors, anchor_shots
+
+
 def build_image_tasks(b: dict, units: list[dict], intent: dict) -> list[dict]:
     """Plan upstream still-image generation (Text-to-Image vs Image-to-Image) with reverse-engineered prompts and reference files."""
     gen_ids = list(dict.fromkeys(s for u in units for s in u.get("shots") or []))
@@ -803,17 +852,13 @@ def build_image_tasks(b: dict, units: list[dict], intent: dict) -> list[dict]:
     style_str = str(cast.get("style") or "").strip()
     ar = str((b.get("source") or {}).get("aspect_ratio") or "9:16")
     swaps = [s for s in (intent.get("swaps") or []) if s.get("from") or s.get("to") or s.get("image")]
-    # recurring characters across >= 2 generated shots: first shot establishes anchor image, later shots use I2I reference
-    recurring_anchor: dict[int, tuple[int, str]] = {}
-    anchor_shots: set[int] = set()
-    for ch in cast.get("characters") or []:
-        c_shots = [i for i in (ch.get("shots") or []) if i in gen_ids]
-        if len(c_shots) >= 2:
-            anchor = c_shots[0]
-            anchor_shots.add(anchor)
-            cname = str(ch.get("name") or ch.get("id") or T("主角", "character"))
-            for s_idx in c_shots[1:]:
-                recurring_anchor.setdefault(s_idx, (anchor, cname))
+    assigned, recurring, anchor_shots = _character_refs(cast, [i for i in gen_ids if i in rec_by_idx], swaps)
+    # Match the planner's user-image numbering if two folders both contain e.g. portrait.jpg.
+    files = {j: Path(s["image"]).name for j, s in enumerate(swaps) if s.get("image")}
+    names = [name.casefold() for name in files.values()]
+    for number, (j, file) in enumerate(files.items(), 1):
+        if names.count(file.casefold()) > 1:
+            files[j] = f"@图片{number} ({file})"
     tasks: list[dict] = []
     img_ref = str(intent.get("image_ref") or "auto").strip().lower()
     for idx in gen_ids:
@@ -823,25 +868,44 @@ def build_image_tasks(b: dict, units: list[dict], intent: dict) -> list[dict]:
         u = next((u for u in units if idx in u["shots"]), {})
         first_ref = (r.get("assets") or {}).get("first_frame") or ""
         base_p = _fallback_image_prompt(r, style_str, ar)
+        active = [(j, s) for j, s in enumerate(swaps) if j not in assigned or idx in assigned[j][1]]
+        anchors = recurring.get(idx, [])
         if swaps:
             method = "i2i"
-            method_zh = T("图生图（保留原片构图换主体）", "image-to-image (keep composition, swap subject)")
+            method_zh = (T("图生图（保留原片构图换主体）", "image-to-image (keep composition, swap subject)") if active else
+                         T("图生图（保留原片构图）", "image-to-image (keep composition)"))
             ctrl_ref = f"remake/refs/shot{idx:03d}_{img_ref}.jpg" if img_ref in ("depth", "edge") else first_ref
             refs_in = ([f"`{ctrl_ref}`" + (T("（结构控制图定空间构图）", " (structural control frame for spatial layout)") if img_ref in ("depth", "edge")
                                            else T("（原片首帧定构图与光影）", " (source first frame for composition and lighting)"))] if ctrl_ref else [])
-            refs_in += [f"`{Path(s['image']).name}`" + (T("（{w}）", " ({w})", w=s.get("to") or T("替换主体", "replacement subject"))) for s in swaps if s.get("image")]
-            swap_txt = semi().join(_swap_line(s) for s in swaps)
-            prompt = (f"{swap_txt}。{base_p}" if lang() == "zh" else f"{swap_txt}. {base_p}").strip(" 。.")
-        elif idx in recurring_anchor:
-            anchor, cname = recurring_anchor[idx]
+            instructions = []
+            for j, s in active:
+                instructions.append(_swap_line(s))
+                if not s.get("image"):
+                    continue
+                file = files[j]
+                what = s.get("to") or T("替换主体", "replacement subject")
+                if j in assigned:
+                    name = assigned[j][0]
+                    what = T("{n} 的人物参考：{w}", "character reference for {n}: {w}", n=name, w=what)
+                    instructions.append(T("{n} 的人物外观以 {f} 为准", "Use {f} for {n}'s appearance", n=name, f=file))
+                refs_in.append(f"`{file}`" + T("（{w}）", " ({w})", w=what))
+            for anchor, name in anchors:
+                refs_in.append(T("镜头 #{a} 生成的首帧基准图（锁 {n} 人物外观）",
+                                 "anchor frame from shot #{a} (locks {n}'s appearance)", a=anchor, n=name))
+                instructions.append(T("{n} 沿用镜头 #{a} 基准图的人物外观，服装按本镜设定",
+                                      "Keep {n}'s appearance from shot #{a}'s anchor image with this shot's wardrobe", a=anchor, n=name))
+            prompt = (semi().join(instructions) + ("。" if lang() == "zh" else ". ") + base_p).strip(" 。.") if instructions else base_p
+        elif anchors:
             method = "i2i"
             method_zh = T("图生图 / 多图参考生图（锁角色外观）", "image-to-image / reference edit (lock character look)")
-            refs_in = [T("镜头 #{a} 生成的首帧基准图（锁 {n} 外观服饰）", "anchor frame from shot #{a} (locks {n} look and outfit)", a=anchor, n=cname)]
+            refs_in = [T("镜头 #{a} 生成的首帧基准图（锁 {n} 外观服饰）", "anchor frame from shot #{a} (locks {n} look and outfit)",
+                         a=a, n=n) for a, n in anchors]
             if img_ref in ("depth", "edge"):
                 refs_in.append(f"`remake/refs/shot{idx:03d}_{img_ref}.jpg`" + T("（结构控制图定本镜景别与机位）", " (structural frame for shot framing and pose)"))
             elif img_ref != "none" and first_ref:
                 refs_in.append(f"`{first_ref}`" + T("（原片首帧：对照本镜景别与构图）", " (source first frame: shot framing and pose reference)"))
-            prefix = T("保持与镜头 #{a} 基准图完全一致的人物五官与服装：", "Keep the exact facial features and outfit from shot #{a}'s anchor image: ", a=anchor)
+            prefix = "".join(T("保持 {n} 与镜头 #{a} 基准图一致的五官与服装。",
+                               "Keep {n}'s facial features and outfit from shot #{a}'s anchor image. ", a=a, n=n) for a, n in anchors)
             prompt = (prefix + base_p).strip()
         elif img_ref == "none":
             method = "t2i"
@@ -1182,7 +1246,11 @@ def checks(plan: dict, intent: dict, prompts: dict[str, str], notes: dict | None
                               "{u}: {m} rejects reference images or videos with real human faces (shots {s} show filmed / real people); redraw frames into remake/redrawn/ or pick another model",
                               u=u["id"], m=m_name, s=shot_ids(face_shots)), u["id"])
         final = prompts.get(u["id"])
-        if not final:
+        if u["id"] in (plan.get("prompt_review") or {}):
+            add("warn", T("{u}（镜头 {s}）的替换内容已变，旧稿已保留。请核对参考图、动作和提示词，再重新编排。",
+                          "{u} (shots {s}) has changed assets. The previous prompt is saved. Check the references, action and prompt, then run plan again.",
+                          u=u["id"], s=shot_ids(u["shots"])), u["id"])
+        elif not final:
             m = u.get("model_name") or u.get("model") or "?"
             add("warn", T("{u} 还是工具草稿（已按 {m} 的格式排好）：对照它的写法核对、改好后放进 remake/prompts.json",
                           "{u} still has the tool's draft (already in {m}'s layout): check it against the model's notes and put the final into remake/prompts.json", u=u["id"], m=m)
@@ -1222,7 +1290,7 @@ Hard validation rules your output MUST satisfy:
 - Output ONLY a valid JSON object: {{"prompts": {{"G1": "...", ...}}}} with one string per unit id.
 - Keep the exact number of shots in each multi-shot unit (if a unit has N shots and the model numbers shots, number 1..N; if the model forbids shot numbering like LTX-2.5, write one continuous paragraph with explicit cut transitions).
 - Address uploaded images and videos ONLY up to the exact count sent in each unit, using this model's exact reference syntax.
-- If the model requires English prompts, translate all scene, subject, swap and action descriptions into natural English, while keeping spoken dialogue or on-screen text in its original language.
+- Write each final prompt in {prompt_language} only. Keep dialogue, on-screen text, proper names and reference tags in their original form.
 - Respect the model's negative-prompt rule: if the model forbids negative words (no / not / without / 不要), rewrite constraints positively.
 - Never describe emotions with abstract labels ("happy", "sad"); keep concrete visible facial expressions, body actions, camera movements and end states.
 
@@ -1255,9 +1323,12 @@ def _unit_rewrite_spec(u: dict, fmt: dict) -> dict:
 
 
 def rewrite_prompts(plan: dict, out: Path, client=None) -> dict[str, str]:
-    """Use a configured LLM/VLM client to rewrite every generation unit's prompt into the target model's native style,
+    """Rewrite all units, or only affected and missing prompts during an asset revision,
     validate against `lint` + shot counts (retrying once with error feedback if needed), and save `remake/prompts.json`."""
     units = plan.get("units") or []
+    review = plan.get("prompt_review") or {}
+    if any(u["id"] in review for u in units):
+        units = [u for u in units if u["id"] in review or not (plan.get("prompts") or {}).get(u["id"])]
     if not units:
         return {}
     if client is None:
@@ -1279,13 +1350,18 @@ def rewrite_prompts(plan: dict, out: Path, client=None) -> dict[str, str]:
     guide_keys = ("structure", "language", "length", "multi_shot", "references", "dialogue", "negatives", "camera", "frame_mode", "pitfalls", "lint")
     guide = yaml.safe_dump({k: notes[k] for k in guide_keys if notes.get(k)}, allow_unicode=True, sort_keys=False).strip() or "Follow standard concise video prompting."
     u_specs = [_unit_rewrite_spec(u, fmt) for u in units]
+    prompt_language = _draft_language(fmt, notes.get("lint"))
+    if prompt_language == "zh":
+        for spec in u_specs:  # Old task packages can still include English copies.
+            spec["shots"] = [{k: v for k, v in shot.items() if not k.endswith("_en")} for shot in spec["shots"]]
     base_prompt = REWRITE_TEMPLATE.format(
+        prompt_language=_LANG_MAP.get(prompt_language, prompt_language),
         model_name=plan.get("model_name") or plan.get("model") or "video model",
         model_id=plan.get("model") or "unknown",
         strategy=st, strategy_rule=st_rule, guide=guide,
         units_json=json.dumps(u_specs, ensure_ascii=False, indent=2),
     )
-    got = dict(load_prompts(out))
+    got = {}
     pending = list(units)
     feedback = ""
     for _attempt in range(2):
@@ -1321,7 +1397,7 @@ def rewrite_prompts(plan: dict, out: Path, client=None) -> dict[str, str]:
 
         LOG.warning("rewrite_prompts skipped %d unit(s) that still failed lint: %s", len(pending), feedback)
     if got:
-        save_prompts(out, got)
+        save_prompts(out, {**load_prompts(out), **got})
     return got
 
 
@@ -1412,8 +1488,10 @@ def report_md(plan: dict, prompts: dict[str, str]) -> list[str]:
     L += ["", '<details class="ref"><summary>' + T("这样分段的原因", "Why it is split this way") + "</summary>", ""] + notes_md + ["", "</details>"]
     L += image_tasks_md(plan.get("image_tasks") or [], st)
     for u in units:
+        pending = u["id"] in (plan.get("prompt_review") or {})
+        status = T(" · 换素材后待核对", " · Check changed assets") if pending else ""
         L += ["", "<details><summary>" + T("{id} · 镜头 {sh} · {d:.1f}s", "{id} · shots {sh} · {d:.1f}s",
-                                           id=u["id"], sh=shot_ids(u["shots"]), d=u["duration"]) + "</summary>", "",
+                                           id=u["id"], sh=shot_ids(u["shots"]), d=u["duration"]) + status + "</summary>", "",
               ]
         L += [f"- {T(*INPUT_ZH[x['kind']])}{T('：', ': ')}{x['source']}" for x in u["inputs"] if x["need"] != "no" and x["kind"] != "text"]
         for k in ("note",):
@@ -1422,7 +1500,7 @@ def report_md(plan: dict, prompts: dict[str, str]) -> list[str]:
         for a in u.get("acting") or []:
             L.append(T("- 表演 #{s}{k}：{l}（{h}，见「表演与情绪」）", "- Acting #{s}{k}: {l} ({h}, see “Acting and emotion”)",
                        s=a["shot"], k=T("（看点）", " (key)") if a["key"] else "", l=a["line"], h=a["how"]))
-        final = prompts.get(u["id"])
+        final = None if pending else prompts.get(u["id"])
         L += ["", T("提示词：", "Prompt:") if final
               else T("提示词草稿（已按 {m} 的格式排好，生成前核对后写进 remake/prompts.json）：", "Draft prompt (in {m}'s layout; check it and put the final into remake/prompts.json before generating):",
                      m=u.get("model_name") or u.get("model")) if u.get("draft_format")

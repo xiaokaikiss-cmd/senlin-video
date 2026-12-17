@@ -30,19 +30,25 @@ class ShotSamples:
     pair_zero: list[float] = field(default_factory=list)          # fraction of exactly-unchanged pixels
     pair_tnoise: list[float] = field(default_factory=list)        # median |diff| over near-still pixels
     motion: list[dict] = field(default_factory=list)              # per sampled pair global-motion fit
-    sharpness: list[float] = field(default_factory=list)          # Laplacian variance of every frame
+    sharpness: list[float] | None = field(default_factory=list)   # only for source frame-rate attribution
 
 
 def noise_sigma(gray: np.ndarray) -> float:
     """Immerkær fast noise estimate (std of additive noise), computed on non-edge pixels."""
     g = gray.astype(np.float32)
-    h, w = g.shape
-    if h < 8 or w < 8:
+    if min(g.shape) < 8:
+        return 0.0
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0)
+    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1)
+    return _noise_sigma(g, np.hypot(gx, gy))
+
+
+def _noise_sigma(g: np.ndarray, gradient: np.ndarray) -> float:
+    """Use the same 3x3 Sobel magnitudes already measured for edge density."""
+    if min(g.shape) < 8:
         return 0.0
     conv = np.abs(cv2.filter2D(g, -1, _IMMERKAER))[1:-1, 1:-1]
-    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0)[1:-1, 1:-1]
-    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1)[1:-1, 1:-1]
-    mag = np.hypot(gx, gy)
+    mag = gradient[1:-1, 1:-1]
     mask = mag < np.percentile(mag, 60)  # ignore edges/texture, keep smooth areas
     if mask.sum() < 100:
         mask = np.ones_like(mag, dtype=bool)
@@ -63,6 +69,16 @@ def halo_blur(gf: np.ndarray) -> np.ndarray:
     return cv2.resize(cv2.GaussianBlur(small, (0, 0), max(h, w) / 80.0), (w, h), interpolation=cv2.INTER_LINEAR)
 
 
+def _palette95(bgr: np.ndarray) -> int:
+    """Number of 4-bit-per-channel colours covering 95% of pixels."""
+    q = (bgr >> 4).astype(np.int32)
+    codes = (q[..., 0] << 8) | (q[..., 1] << 4) | q[..., 2]
+    counts = np.bincount(codes.ravel(), minlength=4096)
+    counts = np.sort(counts)[::-1]
+    cum = np.cumsum(counts) / max(1, counts.sum())
+    return int(np.searchsorted(cum, 0.95) + 1)
+
+
 def spatial_features(bgr: np.ndarray) -> dict:
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     h, w = gray.shape
@@ -80,13 +96,7 @@ def spatial_features(bgr: np.ndarray) -> dict:
     dark_std = float(np.median(bstd[dark])) if dark.any() else 0.0
     dark_flat = float((bstd[dark] < 0.6).mean()) if dark.any() else 0.0
     flat_lit = float((bstd[lit] < 0.6).mean()) if lit.any() else 0.0
-    # palette size: number of 4-bit-per-channel colours covering 95% of pixels
-    q = (bgr >> 4).astype(np.int32)
-    codes = (q[..., 0] << 8) | (q[..., 1] << 4) | q[..., 2]
-    counts = np.bincount(codes.ravel(), minlength=4096)
-    counts = np.sort(counts)[::-1]
-    cum = np.cumsum(counts) / max(1, counts.sum())
-    palette95 = int(np.searchsorted(cum, 0.95) + 1)
+    palette95 = _palette95(bgr)
     # edges and their orientation
     gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
@@ -146,7 +156,7 @@ def spatial_features(bgr: np.ndarray) -> dict:
         "ink_ratio": n_ink / float(h * w),
         "ink_smooth": float(((mag < 40) & ink_mask).sum()) / n_ink if n_ink else 1.0,
         "ink_peaks": 100.0 * float(ink_peaks.sum()) / n_ink if n_ink else 0.0,
-        "noise_sigma": noise_sigma(gray),
+        "noise_sigma": _noise_sigma(gf, mag),
         "flat_ratio": flat_ratio,
         "dark_ratio": dark_ratio,
         "dark_std": dark_std,
@@ -209,7 +219,7 @@ def global_motion(prev: np.ndarray, nxt: np.ndarray) -> dict | None:
 class _Samples:
     """One shot's samples, fed frame by frame (index from the shot's first frame)."""
 
-    def __init__(self, shot: Shot, n_frames: int, n_motion: int):
+    def __init__(self, shot: Shot, n_frames: int, n_motion: int, *, source_analysis: bool):
         self.shot = shot
         self.total = shot.end_frame - shot.start_frame
         trim = 2 if self.total > 12 else 0  # skip frames touching the transition
@@ -218,14 +228,15 @@ class _Samples:
         self.keep = set(np.linspace(self.lo, self.hi - 1, num=min(n_frames, usable)).round().astype(int).tolist())
         self.motion_idx = set(np.linspace(self.lo + 1, self.hi - 1, num=min(n_motion, max(usable - 1, 0))).round().astype(int).tolist()) \
             if usable > 1 else set()
-        self.out = ShotSamples()
+        self.out = ShotSamples(sharpness=[] if source_analysis else None)
         self.prev_gray = None
 
     def add(self, i: int, bgr: np.ndarray) -> None:
         out = self.out
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         if self.lo <= i < self.hi:
-            out.sharpness.append(float(cv2.Laplacian(gray, cv2.CV_32F).var()))
+            if out.sharpness is not None:
+                out.sharpness.append(float(cv2.Laplacian(gray, cv2.CV_32F).var()))
             if i in self.keep:
                 out.frames.append(bgr.copy())
                 out.frame_times.append(self.shot.t(self.shot.start_frame + i))
@@ -243,9 +254,9 @@ class _Samples:
 
 
 def collect_samples(path: str, info: VideoInfo, shot: Shot, n_frames: int = 16, n_motion: int = 24,
-                    crop: tuple[float, float, float, float] | None = None) -> ShotSamples:
+                    crop: tuple[float, float, float, float] | None = None, *, source_analysis: bool = True) -> ShotSamples:
     """crop: measure only this part of the frame (0-1 x, y, w, h), e.g. to leave out a sticker / GIF layer."""
-    c = _Samples(shot, n_frames, n_motion)
+    c = _Samples(shot, n_frames, n_motion, source_analysis=source_analysis)
     for i, bgr in enumerate(iter_frames(path, info, ANALYSIS_W, start=shot.start, duration=shot.duration, crop=crop)):
         if i >= c.total:
             break
@@ -253,10 +264,12 @@ def collect_samples(path: str, info: VideoInfo, shot: Shot, n_frames: int = 16, 
     return c.out
 
 
-def collect_all_samples(path: str, info: VideoInfo, shots: list[Shot], n_frames: int = 16, n_motion: int = 24) -> dict[int, ShotSamples]:
+def collect_all_samples(path: str, info: VideoInfo, shots: list[Shot], n_frames: int = 16, n_motion: int = 24,
+                        *, source_analysis: bool = True) -> dict[int, ShotSamples]:
     """collect_samples for every shot from one decode of the whole video (a decode per shot starts each time from the
     key frame before the shot, so a video with many cuts decodes much of itself several times over)."""
-    cols = sorted((_Samples(s, n_frames, n_motion) for s in shots), key=lambda c: c.shot.start_frame)
+    cols = sorted((_Samples(s, n_frames, n_motion, source_analysis=source_analysis) for s in shots),
+                  key=lambda c: c.shot.start_frame)
     k = 0
     for g, bgr in enumerate(iter_frames(path, info, ANALYSIS_W)):
         while k < len(cols) and g >= cols[k].shot.end_frame:
@@ -315,12 +328,12 @@ def picture_box(frames: list[np.ndarray]) -> dict | None:
         if not rr:
             return None
         y0, y1 = rr
-        cr = _picture_run(lit[:, y0:y1, :].mean(axis=1).max(axis=0) > 0.6, max(1, w // 50))
+        cols = lit[:, y0:y1, :].mean(axis=1).max(axis=0)
+        cr = _picture_run(cols > 0.6, max(1, w // 50))
         if not cr:
             return None
         x0, x1 = cr
     rows = lit[:, :, x0:x1].mean(axis=2).max(axis=0)
-    cols = lit[:, y0:y1, :].mean(axis=1).max(axis=0)
     outside_r = np.concatenate([rows[:y0], rows[y1:]])
     outside_c = np.concatenate([cols[:x0], cols[x1:]])
     bars_r = (y0 + h - y1) / h
@@ -354,7 +367,7 @@ def photo_letterbox(frames: list[np.ndarray]) -> dict | None:
     pbox = picture_box(frames)
     if not pbox or pbox["aspect"] < 1.3:
         return None
-    pal = [spatial_features(c)["palette95"] for c in (crop_box(f, pbox["box"]) for f in frames)
+    pal = [_palette95(c) for c in (crop_box(f, pbox["box"]) for f in frames)
            if c.shape[0] >= 16 and c.shape[1] >= 16]
     return pbox if pal and np.median(pal) >= 100 else None
 
@@ -378,15 +391,18 @@ def shot_features(samples: ShotSamples, fps: float) -> dict:
     mad = np.array(samples.pair_mad) if samples.pair_mad else np.zeros(1)
     dup = mad < 0.15
     moving_pairs = mad > 0.6
-    per = _periodicity(dup.tolist())
-    if samples.pair_mad:
-        agg["dup_count"] = int(dup.sum())  # absent for a single-frame shot: nothing to count
+    # Layout and motion still need the duplicate ratio. Only source attribution
+    # uses periodicity, duplicate counts and the frame-resampling signature.
+    if samples.sharpness is not None:
+        per = _periodicity(dup.tolist())
+        agg.update(dup_period=per["period"], dup_regularity=per["regularity"])
+        if samples.pair_mad:
+            agg["dup_count"] = int(dup.sum())
+        agg.update(resampling_signature(samples.sharpness))
     agg.update({
         "pair_mad_median": float(np.median(mad)),
         "pair_mad_p90": float(np.percentile(mad, 90)),
         "dup_ratio": float(dup.mean()),
-        "dup_period": per["period"],
-        "dup_regularity": per["regularity"],
         "moving_pair_ratio": float(moving_pairs.mean()),
         "zero_pixel_ratio": float(np.median(samples.pair_zero)) if samples.pair_zero else 0.0,
         "temporal_noise": float(np.median(samples.pair_tnoise)) if samples.pair_tnoise else 0.0,
@@ -399,7 +415,6 @@ def shot_features(samples: ShotSamples, fps: float) -> dict:
         agg["start_end_mad"] = float(np.abs(a - b).mean())
     else:
         agg["start_end_mad"] = 0.0
-    agg.update(resampling_signature(samples.sharpness))
     ms = motion_summary(samples.motion, fps)
     agg.update(ms)
     agg.update(kinematics_summary(samples.frames, samples.frame_times, ms))
@@ -492,21 +507,22 @@ def kinematics_summary(frames: list[np.ndarray], frame_times: list[float], ms: d
     if h0 < 16 or w0 < 16:
         return default
     kh = max(24, int(round(h0 * kw / float(w0))))
-    grays = [cv2.resize(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY), (kw, kh), interpolation=cv2.INTER_AREA).astype(np.float32)
-             for f in frames]
+    # Keep the original time grid and endpoints, but only resize the frames used by flow and pose.
+    idxs = np.unique(np.linspace(0, len(frames) - 1, num=min(len(frames), 6)).round().astype(int))
+    grays = [cv2.resize(cv2.cvtColor(frames[i], cv2.COLOR_BGR2GRAY), (kw, kh), interpolation=cv2.INTER_AREA).astype(np.float32)
+             for i in idxs]
     if len(frame_times) == len(frames) and frame_times[-1] > frame_times[0] + 0.02:
         ts = [float(t) for t in frame_times]
     else:
         ts = np.linspace(0.0, max(0.2, (len(frames) - 1) / 8.0), len(frames)).tolist()
     dur = max(0.08, ts[-1] - ts[0])
-    idxs = np.unique(np.linspace(0, len(grays) - 1, num=min(len(grays), 6)).round().astype(int))
-    if len(idxs) < 2:
-        return default
+    ts = [ts[i] for i in idxs]
 
     xs = (np.arange(kw, dtype=np.float32) - (kw - 1) / 2.0) / max(1.0, kw / 2.0)
     ys = (np.arange(kh, dtype=np.float32) - (kh - 1) / 2.0) / max(1.0, kh / 2.0)
     xx, yy = np.meshgrid(xs, ys)
     r2 = xx * xx + yy * yy
+    radial_denom = np.maximum(r2, 0.09)
     outer = r2 >= 0.09
     quads = [outer & (xx < 0) & (yy < 0), outer & (xx >= 0) & (yy < 0),
              outer & (xx < 0) & (yy >= 0), outer & (xx >= 0) & (yy >= 0)]
@@ -515,9 +531,9 @@ def kinematics_summary(frames: list[np.ndarray], frame_times: list[float], ms: d
     u_rates: list[float] = []
     v_rates: list[float] = []
     plx_vals: list[float] = []
-    for i0, i1 in zip(idxs[:-1], idxs[1:]):
-        dt = max(0.03, ts[i1] - ts[i0])
-        g0, g1 = grays[i0], grays[i1]
+    for i in range(1, len(grays)):
+        dt = max(0.03, ts[i] - ts[i - 1])
+        g0, g1 = grays[i - 1], grays[i]
         flow = cv2.calcOpticalFlowFarneback(g0, g1, None, 0.5, 3, 15, 3, 5, 1.2, 0)
         gx = cv2.Sobel(g0, cv2.CV_32F, 1, 0, ksize=3)
         gy = cv2.Sobel(g0, cv2.CV_32F, 0, 1, ksize=3)
@@ -525,8 +541,12 @@ def kinematics_summary(frames: list[np.ndarray], frame_times: list[float], ms: d
         u = flow[..., 0] / max(1.0, kw / 2.0)
         v = flow[..., 1] / max(1.0, kh / 2.0)
         q_u, q_v = [], []
+        regions = []
         for q in quads:
-            qm = (tex & q) if (tex & q).sum() >= 10 else q
+            qm = tex & q
+            if qm.sum() < 10:
+                qm = q
+            regions.append(qm)
             if qm.any():
                 q_u.append(float(np.median(u[qm])))
                 q_v.append(float(np.median(v[qm])))
@@ -535,10 +555,9 @@ def kinematics_summary(frames: list[np.ndarray], frame_times: list[float], ms: d
         u_rates.append(u0 / dt)
         v_rates.append(v0 / dt)
 
-        s_map = ((u - u0) * xx + (v - v0) * yy) / np.maximum(r2, 0.09)
+        s_map = ((u - u0) * xx + (v - v0) * yy) / radial_denom
         q_s = []
-        for q in quads:
-            qm = (tex & q) if (tex & q).sum() >= 10 else q
+        for qm in regions:
             if qm.sum() >= 10:
                 q_s.append(float(np.median(s_map[qm])))
         pos_q = sum(x > 0.0035 for x in q_s)
@@ -552,7 +571,9 @@ def kinematics_summary(frames: list[np.ndarray], frame_times: list[float], ms: d
         rad_rates.append(s_step / dt)
 
         # Depth-layer speed dispersion along the global camera vector (0 for 2D planar Ken Burns, high for 3D parallax)
-        mask = (tex & outer) if (tex & outer).sum() >= 40 else outer
+        mask = tex & outer
+        if mask.sum() < 40:
+            mask = outer
         up, vp = u0 + s_step * xx, v0 + s_step * yy
         pmag = np.hypot(up, vp)
         active = mask & (pmag > 0.008)

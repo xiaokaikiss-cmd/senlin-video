@@ -23,7 +23,7 @@ from .util import read_image
 from .classify import LABEL_ZH
 from .aspects.camera import SUPPORT_ZH
 from .aspects.vocab import canon, show
-from .plan import CODE_STYLES, Planner, code_scene, shot_prompts, with_acting
+from .plan import CODE_STYLES, Planner, code_scene, current_planner, shot_prompts, with_acting
 from . import performance
 
 from .generation import ALL_GEN_LABELS, DEFAULT_PROMPT_FORMAT, GEN_LABELS  # noqa: E402  what a video model makes, per remake intent
@@ -149,7 +149,7 @@ def code_motion_md(scenes: list[dict]) -> list[str]:
 def model_facts(model_id: str | None, source: bool = True) -> str:
     """What the plan was built on, in one line: per-call length, multi-shot, reference inputs, native sound, and where
     the facts come from and when they were checked (a model changes; the reader should see how fresh this is)."""
-    m = Planner().models.get(model_id or "")
+    m = current_planner().models.get(model_id or "")
     if not m:
         return T("能力地图里没有这个模型，按通用规则排", "not in the capability map; planned on generic rules")
     lim, prim = m.get("limits") or {}, set(m.get("primitives") or [])
@@ -360,7 +360,7 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
     b["intent"] = intent
     shoot_mode = intent.get("mode") == "shoot" or intent.get("generate") == "none"
     gen_labels = () if shoot_mode else tuple(ALL_GEN_LABELS if (intent.get("mode") == "ai" or intent.get("generate") == "all") else GEN_LABELS)
-    planner = Planner()
+    planner = current_planner()
     seg = planner.routing.get("segmentation", {}).get("defaults", {})
     thr = float(seg.get("same_scene_distance", 0.5))
     sig = scene_signatures(shots, out)
@@ -449,8 +449,9 @@ def production_plan(b: dict, out: Path, engine: str | None = None) -> dict:
                                      "the {k} on the generated shots is post-production packaging: keep it out of the prompts (erased from source references) "
                                      "and lay it back on from the packaging timeline after generation", k=join(on_gen))
     gen_s = sum(u["duration"] for u in units)
-    prompts = gen_mod.load_prompts(out)
-    plan["prompts"] = {k: v for k, v in prompts.items() if any(u["id"] == k for u in units)}
+    from .prompt_state import bind_prompts
+
+    prompts = bind_prompts(b, out, plan, gen_mod.load_prompts(out))
     plan["checks"] = gen_mod.checks(plan, intent, prompts, plan.get("prompting"), gen_s, root=out)
     plan["drive"] = [] if shoot_mode or whole else dance.units(b)
     plan["shoot"] = _setups([r for r in shots if r["base"]["label"] not in gen_labels], sig, thr, b, shoot_all=shoot_mode)

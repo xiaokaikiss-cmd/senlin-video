@@ -1,7 +1,7 @@
 # rea-video：给 Agent 的说明
 
 - 第一次使用：运行 `bash scripts/install_skill.sh`（安装 CLI 并把 skill 链接到常见 agent 目录；需要 ffmpeg、Python ≥ 3.10），再 `rea-video --help` 确认。
-- 用户要拆解视频、判断制作方式、标真实素材、拆音乐音效、复刻时，**先读 `skills/rea-video/SKILL.md`**，按里面的流程做，并复核低置信镜头。
+- 用户要复刻整片或指定镜头、替换人物或道具、提取复刻提示词时，**先读 `skills/rea-video/SKILL.md`**，按里面的流程逐镜复核。保留资产替换提醒，核对跨镜头人物一致性和替换后的动作。
 - 仓库分工：
   - `skills/rea-video/`：给 agent 用的 skill（流程 + references），只写怎么用，不放开发文档
   - `rea_video/`：CLI 和拆解逻辑；模型能力地图在 `rea_video/capabilities/`，capsule-cinema 对接脚本在 `rea_video/integrations/`

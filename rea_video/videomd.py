@@ -19,6 +19,7 @@ from pathlib import Path
 import yaml
 
 from .readings import shot_description
+from .reuse import video_hashes
 from . import narrative, performance
 from .i18n import T, join
 
@@ -278,7 +279,7 @@ def _has_body(text: str) -> bool:
 
 # ------------------------------------------------------------------ entry (L0 + L1) -----------------------------------
 
-def _card(b: dict, *, scenes: int = 0, transcript: str | None = None) -> dict:
+def _card(b: dict, *, scenes: int = 0, transcript: str | None = None, out: Path | None = None) -> dict:
     src = b["source"]
     from . import PROJECT_NAME, __version__
 
@@ -286,9 +287,9 @@ def _card(b: dict, *, scenes: int = 0, transcript: str | None = None) -> dict:
     if any((r.get("base") or {}).get("decided_by") == "user" for r in b["shots"]):
         readers.append("human")
     source = {"file": src["filename"]}
-    digest = _sha256(src.get("path"))
-    if digest:
-        source["sha256"] = digest
+    path = src.get("path")
+    if path and Path(path).is_file():
+        source["sha256"] = video_hashes(Path(path), out)[1]
     source.update({"duration": src["duration"], "size": f"{src['width']}x{src['height']}", "fps": src["fps"], "aspect": src["aspect_ratio"]})
     return {
         FORMAT: VERSION, "name": slug(Path(src["filename"]).stem), "description": _description(b),
@@ -377,19 +378,6 @@ def _transcript(b: dict) -> str:
         who = re.sub(r"[<>&\n]", "", str(ln.get("speaker") or "")).strip()
         out += [f"{_vtt_time(ln['start'])} --> {_vtt_time(ln['end'])}", f"<v {who}>{text}" if who else text, ""]
     return "\n".join(out) if len(out) > 2 else ""
-
-
-def _sha256(path) -> str | None:
-    """sha256 of the whole source file, when it is still where the breakdown found it."""
-    import hashlib
-
-    if not path or not Path(path).is_file():
-        return None
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _next_steps(b: dict) -> list[str]:
@@ -495,12 +483,14 @@ def write(b: dict, out: Path) -> Path:
             ("audio.png", T("声音波形和节拍图", "waveform and beat chart"), T("看节奏", "seeing the rhythm"))):
         if rel == "packaging/" and not any(f[0] == f"{DIR}/packaging.md" for f in files):
             continue
+        if rel == "frames/" and not (b.get("production_plan") or {}).get("code"):
+            continue
         if (out / rel.rstrip("/")).exists():
             files.append((rel, what, when, 0))
     if _has_timing_report(out):
         files.append(("timing.html", T("耗时与诊断", "Timing and diagnostics"), T("查看本次运行记录", "review this task"), 0))
     entry = out / ENTRY
-    card = _card(b, scenes=len(scenes), transcript=transcript_rel)
+    card = _card(b, scenes=len(scenes), transcript=transcript_rel, out=out)
     entry.write_text(_front(card, _overview(b, files)), encoding="utf-8")
     import subprocess
     import sys

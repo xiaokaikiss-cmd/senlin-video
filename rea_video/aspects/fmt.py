@@ -13,9 +13,9 @@ from ..i18n import LangDict, T, semi
 from .base import Aspect, Field, field_table, filmed_shots, register, video_seen
 
 FORMAT_ZH = LangDict({"talking_head": "人物口播", "desk": "桌面/物品拍摄（桌拍）", "product": "手持拍物品（开箱/带货/第一视角）",
-                      "vlog": "vlog 随拍", "other": "其他实拍"},
+                      "vlog": "vlog 随拍", "other": "其他形式"},
                      en={"talking_head": "talking head", "desk": "tabletop / object shoot", "product": "handheld product shots (unboxing / selling / POV)",
-                         "vlog": "vlog", "other": "other live footage"})
+                         "vlog": "vlog", "other": "other format"})
 # camera-angle answers (either language) that mean the camera looks down at a desk
 ABOVE_WORDS = ("顶拍", "俯拍", "top-down", "top down", "overhead", "high angle", "high-angle", "bird")
 
@@ -23,7 +23,7 @@ ABOVE_WORDS = ("顶拍", "俯拍", "top-down", "top down", "overhead", "high ang
 class Format(Aspect):
     def __init__(self):
         super().__init__(key="format", title="形式", title_en="Format", video_fields=[
-            Field("format", "视频形式", "单人口播|访谈|桌面俯拍/开箱/教程|vlog 跟拍|商品展示|剧情|无实拍", prefer="seen", en="video format"),
+            Field("format", "视频形式", "单人口播|访谈|桌面俯拍/开箱/教程|vlog 跟拍|商品展示|剧情|其他形式", prefer="seen", en="video format"),
         ])
 
     def summarize(self, shots: list[dict], b: dict) -> dict:

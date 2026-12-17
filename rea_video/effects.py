@@ -131,9 +131,29 @@ def _kind(seg: np.ndarray) -> str:
 
 def detect(effects_wav: str | Path) -> list[dict]:
     """Effects on the separated track: [{t, dur, type, level_db, source}]."""
+    return detect_for_task(effects_wav, None)
+
+
+def detect_for_task(effects_wav: str | Path, out: str | Path | None) -> list[dict]:
+    """Reuse only raw onsets from the same effects track. Alignment and grouping run separately."""
+    from .reuse import file_key, read_cache, write_cache
+
+    cache = Path(out) / ".reuse" / "effects.json" if out is not None else None
+    source = file_key(effects_wav) if cache else None
+    if cache and source:
+        prior = read_cache(cache)
+        if prior.get("source") == source and prior.get("version") == 1 and isinstance(prior.get("events"), list):
+            return prior["events"]
     y = _load_mono(effects_wav)
     if y is None:
         return []
+    events = _detect_samples(y)
+    if cache and source and source == file_key(effects_wav):
+        write_cache(cache, {"source": source, "version": 1, "events": events})
+    return events
+
+
+def _detect_samples(y: np.ndarray) -> list[dict]:
     n = len(y) // FRAME
     db = 20 * np.log10(np.sqrt((y[:n * FRAME].reshape(n, FRAME) ** 2).mean(1)) + 1e-9)
     out: list[dict] = []

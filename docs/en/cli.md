@@ -1,4 +1,4 @@
-<!-- senlin-video 0.1.2 · Revised the remake workflow, installation checks and timing diagnostics. -->
+<!-- senlin-video 0.1.3 · Reuse unchanged assets and write Chinese remake prompts without duplicate translations -->
 # senlin-video CLI reference
 
 Give the agent a video and ask, “Prepare Seedance 2.5 prompts for the entire clip. Keep the actions, dialogue and camera moves.” It follows the [remake workflow](../../skills/rea-video/SKILL.md) and runs the local CLI. The project is called senlin-video. The command and skill directory keep the name `rea-video` for compatibility.
@@ -146,6 +146,5 @@ Some gateways ignore probes. Reaching a local proxy tells you little about the V
 | Skip optional work | `--no-asr` disables local transcription, `--no-speakers` skips speaker separation and `--no-stems` skips audio separation. Use `--no-ocr` or `--no-packaging` to skip text recognition or editing layers. |
 | Separate audio | `rea-video stems "ref.mp4"` saves tracks under the new task's `stems/` directory |
 | Inspect a movement | `rea-video tiles "ref.mp4" --start 12.3 --end 13.1 --every 0.1 -o "$OUT/check.jpg"` |
-| Extract scene layers | `rea-video frames "$OUT"`, with `--all` to include every shot |
 | Print the shot report | `rea-video pdf "$OUT"` uses local Chrome, Chromium or Edge |
 | Read structured output | See `breakdown.json` and the [VIDEO.md package](videomd.md) with `VIDEO.md` and `video/` |

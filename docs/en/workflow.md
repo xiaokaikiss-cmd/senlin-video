@@ -88,7 +88,7 @@ If subtitles are English only, add `--ocr-lang en`. If they are Japanese or Kore
 
 ## 4. Review and apply
 
-The tool measures pixels, and some labels need someone to look at the frames. An agent that can read images can do this without a VLM:
+Use the shot sheets to check the framing, action, expressions and camera movement. An agent that can read images can do this directly.
 
 ```bash
 rea-video review "$OUT"
@@ -97,26 +97,18 @@ rea-video apply-review "$OUT" --by your-name
 rea-video summary "$OUT/breakdown.json"
 ```
 
-- Write `evidence`, `description` and prompts in English.
-- Leave `label_probs` as `{}` for shots you didn't look at. They are skipped.
-- Answers are merged with the measurements instead of replacing them, so strong evidence such as frame rate and AIGC labels still counts.
-- Check shots marked as disputed first, and confirm that any evidence a VLM cites is really visible.
-- If you can't view the images, don't override the tool's production-method labels. List uncertain shots instead.
+- Write the shot description and prompts in English. Leave unreviewed shots blank.
+- Follow characters and props across cuts. Check the first and last poses, facial expressions, camera movement, captions and effect timing against the frames.
+- If the agent cannot view the images, identify the visual details that still need checking.
 - If you forgot `--lang en`, run `rea-video apply-review "$OUT" --lang en`. Report text is regenerated, and descriptions and prompts already written by a VLM keep their language.
-
-To correct a single shot and have the tool remember it:
-
-```bash
-rea-video correct "$OUT" --shots 3 --label still_motion --note "This is a slow zoom on a photo"
-```
 
 ## 5. Read the report
 
 If a run seems stuck, use `rea-video timing "$OUT"` to check its last recorded step. Find the directory in the startup message if the command has yet to return JSON. For comparisons, share only the task’s `timing.html`. See the [timing guide](cli.md#investigate-slow-stalled-or-failed-runs).
 
-Open `$OUT/report.html`, or make a PDF with `rea-video pdf "$OUT"` (needs Chrome, Chromium or Edge). The report starts with the verdict, then covers content and structure, characters and scenes, sound, shooting and editing, packaging, the remake plan, the shot list and uncertain points.
+Open `$OUT/report.html` or make a PDF with `rea-video pdf "$OUT"` (requires Chrome, Chromium or Edge). Check the cast, props, scenes, dialogue, editing, reference images and prompts against the shot list.
 
-Treat "to be confirmed" as a real answer: the tool couldn't settle that point. Machine-transcribed speech is not proofread. Agents should read `VIDEO.md` and `video/` instead of the full `breakdown.json`; see [videomd.md](videomd.md). For what each label means, see [what-it-detects.md](what-it-detects.md).
+Use [VIDEO.md](videomd.md) and the `video/` folder to review each shot. Machine transcriptions can contain errors.
 
 ## 6. Plan a remake
 
@@ -124,14 +116,14 @@ The current agent analyzes the video. The remake target controls how the prompts
 
 ```yaml
 model: seedance-2.5
-generate: ai           # ai (default): generate only AI shots; all: generate every shot
+mode: ai               # include every shot in the prompt plan
 swaps:
   - from: the original lipstick
     to: my insulated bottle
     image: /absolute/path/product.jpg
 ```
 
-Then build the plan:
+Check whether the replacement can perform the original action. Record any changes in `adapt` as shown in the [remake workflow](cli.md). Then build the plan.
 
 ```bash
 rea-video models                 # list models
@@ -155,7 +147,7 @@ rea-video remake-run "$OUT/remake/jobs.json" --dry-run
 
 Other shot types:
 
-- **Code-rendered shots:** have a strong coding model (such as Claude Opus 5.5 or later, or the Gemini 4 series) rebuild them in code, optionally on HyperFrames or Remotion, or run `rea-video code-remake "$OUT"` for a quick draft.
+- **Motion graphics and screen content** — check the position, colours and entrance timing of elements against the key frames.
 - **Dance and action shots:** run `rea-video drive "$OUT"`, generate from the driving videos, then run `rea-video drive "$OUT" --join`.
 
 Remake options:
@@ -164,7 +156,6 @@ Remake options:
 |---|---|---|
 | [capsule-cinema](https://github.com/JuneYaooo/capsule-cinema) | Open-source local generation pipeline that works directly with `remake-plan` and `remake-run` | Local setup with your own models and keys; billed per model call |
 | [ChatCut](https://chatcut.io/) | AI video editor with desktop (macOS / Windows) and web versions that can remake a reference video on one timeline | Account required, no model setup. Regular editing uses your existing agent subscription; generating AI video or images needs a ChatCut membership and uses credits; remaking a reference video needs the desktop version |
-| Rebuild in code | A strong coding model (such as Claude Opus 5.5 or later, or the Gemini 4 series) writes the animation code for code-rendered and motion-graphics shots; open-source frameworks such as [HyperFrames](https://github.com/heygen-com/hyperframes) and [Remotion](https://www.remotion.dev) can help | Billed by the model or agent subscription you use; the frameworks are free (Remotion needs a licence for company use) and need Node.js |
 | Do it yourself | Shoot and edit yourself, or generate by hand on another platform, following the report's shooting plan and shot list | senlin-video is free. Other platforms set their own fees. |
 
 More detail: [replicate.md](replicate.md), [capsule-cinema.md](capsule-cinema.md).

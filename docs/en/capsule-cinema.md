@@ -24,6 +24,6 @@ rea-video assemble out/ref/breakdown.json out/ref/remake/results.json
 
 - Generated shots: each call of a generation unit is one job. The input type follows the plan (source reference video / one source key frame per shot / first and last frames / text only), and the prompt is the final version in `remake/prompts.json`. No jobs are written if the plan checks report errors.
 - Still pan-and-zoom shots and held frames: no model call. `assemble` rebuilds them locally from the measured zoom and pan.
-- Code-rendered and screen-recorded shots: the source is kept by default (`keep_original`). To rebuild them, implement the report's text tracks and layout in Remotion.
+- Older plans retain graphics and screen recordings marked `keep_original`.
 - To run part of a plan: `remake-run ... --only G2` (a generation unit), or `--only 2,5` / `--only shot_002` (the units containing those shots). If any shot produces no video, the command exits non-zero and the details are in results.json.
 - If capsule-cinema isn't at the default path (`~/code/github/capsule-cinema`), set it once with `rea-video prefs capsule_root <path>`, or pass `--capsule-root` every time. `remake-run` must use the same root as `remake-plan`.

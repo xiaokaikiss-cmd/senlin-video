@@ -3,11 +3,11 @@ name: rea-video
 description: senlin-video 视频复刻。用户提供参考视频，想做同款、还原分镜、复刻部分镜头、换人、换商品或提取 Seedance 2.5 复刻提示词时使用。提取动作、运镜、台词和参考素材，输出分镜、复刻提示词及耗时报告。Use for video remakes, subject or product replacement and shot-by-shot prompts.
 ---
 
-<!-- senlin-video version: 0.1.2 -->
+<!-- senlin-video version: 0.1.3 -->
 
 # senlin-video 视频复刻
 
-用户问怎么用时，介绍原样复刻、替换人物或商品、复刻指定镜头。直接接收视频或路径。用用户的语言回复。输出提示词和素材，不自动提交视频生成任务。保持当前智能体和用户的分析模型，默认按 Seedance 2.5 编排提示词。格式与分析模型分开。
+用户问怎么用时，介绍原样复刻、替换人物或商品、复刻指定镜头。直接接收视频或路径。用用户的语言回复。输出提示词和素材，不自动提交视频生成任务。保持当前智能体和用户的分析模型，默认按 Seedance 2.5 编排提示词。首帧、逐镜视频、纯动态和最终提示词只写中文，表演细节也无需另写译文。原片台词、画面文字、专名和参考标签保持原样。格式与分析模型分开。
 
 ## 运行前
 
@@ -20,7 +20,7 @@ description: senlin-video 视频复刻。用户提供参考视频，想做同款
 先看 `rea-video memory` 中已保存的用户偏好。每个新任务首次调用省略 `-o`，用户指定父目录时用 `--out-root`。保存本窗口返回的 `task_id`、`out` 和 `timing`，立刻告诉用户编号及日志路径。下文 `$OUT` 均指该任务的实际目录。每轮和所有协作窗口都用这个值继续当前任务，不按时间猜目录。
 
 1. 能看图时先运行 `rea-video survey "参考视频" --no-vlm`。若返回 waiting，运行 `rea-video trace "$OUT" start survey`，按任务要求看 images 并写入 waiting 指定的答案，结束时 `rea-video trace "$OUT" stop survey`。再用 `rea-video survey "参考视频" --no-vlm -o "$OUT"`，逐轮完成至 done。按同一轮图片一起回答，放大图先写 scenes，关键帧仅调整需要修正的镜头。无法看图时跳过预览。
-2. 运行 `rea-video decompose "参考视频" --no-vlm -o "$OUT" --lang zh`。未做预览时省略 `-o`。仅在用户明确启用且已配置外接视觉模型时，直接运行 decompose 并替换为 `--vlm`，不再手工预览。英文用 `--lang en`。OCR 语言可选 en、ja、ko，孟加拉语录音可用 `--asr-lang bn`。
+2. 运行 `rea-video decompose "参考视频" --no-vlm -o "$OUT" --lang zh`。未做预览时省略 `-o`。仅在用户明确启用且已配置外接视觉模型时，直接运行 decompose 并替换为 `--vlm`，不再手工预览。外语原片也用中文编写提示词，台词和画面文字保留原文。OCR 语言可选 en、ja、ko，孟加拉语录音可用 `--asr-lang bn`。
 3. 在上一步自动根据本次会话能否接收并听取本地音频来决定是否加 `--agent-audio`，不要让用户选择厂商，不按模型名猜能力。不支持或不确定时用默认的本地 SenseVoice。已获得整片音频台词时会优先复用。若返回 `audio.status=waiting`，先执行 `rea-video trace "$OUT" start audio`，再听取 `$OUT` 下的 `audio.media`，在 `audio.answers` 指定的模板中保留 id，填 heard=true 及 lines（每项有实际起止秒 start、end，台词 text，可选 speaker、delivery）。确实没有对白时填 no_speech=true 和空 lines。听不到就保留空模板。两种情况均先执行 `rea-video trace "$OUT" stop audio`，再执行 `rea-video audio "$OUT"` 合入台词或回退本地识别。若 unavailable，按返回提示补依赖再单独补做 audio，无需重新拆片。只有确实听到才写说话语气。
 
 ## 逐镜复核
@@ -64,6 +64,10 @@ rea-video summary "$OUT/breakdown.json"
 3. 执行 `rea-video plan "$OUT"` 出复刻草稿。保留按时长、参考数量、原片动作、运镜和转场编排的原有生成单元。按图像编号及单元范围对应参考素材。
 4. 沿用原有目标模型提示词写法。查阅同类镜头写法、模型资料与示例前先执行 `rea-video trace "$OUT" start research`，查阅结束执行 `rea-video trace "$OUT" stop research`，结合 `rea-video models <id>` 或用户已安装的对应提示词技能。改写开始时执行 `rea-video trace "$OUT" start prompts`。按草稿中分镜、参考标签、首帧运动及台词音效的格式核对，按生成单元将最终提示词写入 `$OUT/remake/prompts.json`，例如 `{"G1":"..."}`。仅用户明确要求用已配置的外接模型改写时才用 `--rewrite-prompts`。
 5. 运行 `rea-video trace "$OUT" stop prompts`，再次执行 `rea-video plan "$OUT"` 并核对检查结果。需要人工核对的时间用 `rea-video trace "$OUT" start verify` 和 `rea-video trace "$OUT" stop verify` 记录。解决能修正的问题并重新编排，保留原有复刻检查。草稿未完成时如实告知。
+
+同一任务再次换人物、道具、服装或场景时，`from` 沿用原片里的名称，更新替换设置后先跑 `rea-video plan "$OUT"`。根据待核对的单元和镜号检查新素材、参考图编号与接触动作，只更新相关段落，保留其他终稿。旧稿自动备份在 `remake/prompt-history/`。若只换图且逐镜核实原文仍适用，将 `remake/prompt-review.json` 里对应单元的 `reviewed` 设为 `true`，保留原有编号和版本。再跑一次 plan 核对结果。已导出的旧任务需要重新导出。
+
+首帧参考按出镜人物逐人核对。同框两人各用自己的图，只换一人时优先用指定给该人的新图，其他人沿用各自首次出镜的基准图。换衣服、道具或场景时保留人物身份。
 
 ## 交付与诊断
 

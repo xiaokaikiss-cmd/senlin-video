@@ -14,7 +14,7 @@ from .readings import shot_description, shot_overlay_text
 from . import PROJECT_NAME, aspects, entities, narrative, performance, playbook
 from .i18n import LangDict, T, join, lang, semi, shot_ids
 from .packaging import cue_rows, layer_name, anchor_text
-from .plan import shot_prompts
+from .plan import planner_scope, shot_prompts
 from .task_dirs import task_id
 from .util import fmt_time
 
@@ -1254,6 +1254,7 @@ def _has_timing_report(out: Path) -> bool:
         return False
 
 
+@planner_scope()
 def write_reports(b: dict, out: Path) -> None:
     from .i18n import set_lang
 

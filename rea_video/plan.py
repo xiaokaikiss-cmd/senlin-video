@@ -3,6 +3,8 @@ models are candidates, and how capsule-cinema (or local ffmpeg) would execute it
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import yaml
@@ -73,21 +75,23 @@ AI_EDITS_EN = {  # (what was done, how) in English, same keys as AI_EDITS
 def engine_range(engine: str | None, models: dict | None = None) -> tuple[int, int]:
     """Seconds one call of this model can make (min, max), from the capability map; (4, 15) for a name it lacks."""
     key = re.sub(r"[^a-z0-9]", "", str(engine or "").lower())
-    for m in (models if models is not None else Planner().models).values():
+    for m in (models if models is not None else current_planner().models).values():
         if re.sub(r"[^a-z0-9]", "", m["id"].lower()) == key:
             d = (m.get("limits") or {}).get("duration_s") or {}
             return int(d.get("min") or 1), int(d.get("max") or 15)
     return 4, 15
 
 
-PROMPT_KEYS = ("image_prompt", "video_prompt", "video_prompt_en", "motion_prompt", "motion_prompt_en")
+PROMPT_KEYS = ("image_prompt", "video_prompt", "motion_prompt")
+# Older tasks can hold a second language. Read it without requesting it in new answers.
+SAVED_PROMPT_KEYS = PROMPT_KEYS + ("video_prompt_en", "motion_prompt_en")
 
 
 def shot_prompts(shot: dict) -> dict:
     """Reverse-engineered prompts for one shot: the agent's review wins over the VLM (it is the later, checked pass)."""
     out = {}
     for src in ((shot.get("vlm") or {}).get("replication") or {}, (shot.get("review") or {}).get("replication") or {}):
-        out.update({k: v for k, v in src.items() if k in PROMPT_KEYS and v})
+        out.update({k: v for k, v in src.items() if k in SAVED_PROMPT_KEYS and v})
     return out
 
 
@@ -348,6 +352,26 @@ def CODE_STYLES() -> dict[str, tuple[str, str]]:
                    T("SVG 图形 + interpolate()/spring() 关键帧，按画面量出位置和节奏",
                      "SVG shapes + interpolate() / spring() keyframes, positions and timing measured from the frame")),
     }
+
+
+_active_planner: ContextVar[Planner | None] = ContextVar("active_planner", default=None)
+
+
+def current_planner() -> Planner:
+    return _active_planner.get() or Planner()
+
+
+@contextmanager
+def planner_scope():
+    """Use one model catalogue per command, also for nested report writers."""
+    if _active_planner.get() is not None:
+        yield
+        return
+    token = _active_planner.set(Planner())
+    try:
+        yield
+    finally:
+        _active_planner.reset(token)
 
 
 def user_capabilities() -> Path:

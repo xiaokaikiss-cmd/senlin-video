@@ -123,10 +123,11 @@ def cmd_survey(args) -> int:
     from .memory import pref
     from .shots import build_track, detect_shots
     from .survey import run, vlm_asker
+    from .track_cache import scan
 
     out = Path(args.out)
     info = measured("读取视频信息", video_info, args.video)
-    track = measured("构建帧轨迹", build_track, str(args.video), info)
+    track, detected = scan(str(args.video), info, out, build_track, detect_shots)
     asker = None
     if args.vlm or (pref("vlm") == "on" and not args.no_vlm):
         _check_vlm_config()
@@ -134,7 +135,7 @@ def cmd_survey(args) -> int:
 
         asker = vlm_asker(_vlm_client(out), prompt_lang_note())
     with span("全片预览", group="model" if asker else "local", workers=args.workers):
-        res = run(Path(args.video).expanduser().resolve(), out.expanduser().resolve(), track, detect_shots(track), info,
+        res = run(Path(args.video).expanduser().resolve(), out.expanduser().resolve(), track, detected, info,
                   asker=asker, workers=args.workers, detail=not args.no_detail)
     res.update(output_info(out))
     if res["status"] == "waiting":
@@ -667,15 +668,25 @@ def cmd_correct(args) -> int:
 def cmd_plan(args) -> int:
     """The remake part of the report, from the remake intent (remake/intent.yaml: model, generate all or only the AI
     shots, what is swapped for what). The breakdown itself is not touched."""
+    from .plan import planner_scope
+
+    with planner_scope():
+        return _compile_plan(args)
+
+
+def _compile_plan(args) -> int:
     from .generation import DEFAULT_PROMPT_FORMAT, load_intent, save_intent
     from .integrations.capsule_cinema import ref_clips
     from .pipeline import finalize
-    from .plan import CAP, Planner, user_capabilities
+    from .plan import CAP, current_planner, user_capabilities
     from .memory import pref
     from .production import pick_model
 
     out = Path(args.out_dir)
     intent = load_intent(out)
+    if intent.get("error"):
+        print(U("无法读取 remake/intent.yaml，请检查替换设置。", "Cannot read remake/intent.yaml. Check the asset settings."), file=sys.stderr)
+        return 2
     if args.model:
         intent["model"] = args.model
     if getattr(args, "mode", None):
@@ -710,7 +721,7 @@ def cmd_plan(args) -> int:
         else:
             intent["max_ref_video_s"] = float(args.max_ref_video_s)
     requested = intent.get("model") or pref("engine")
-    entry, m = pick_model(Planner(), requested)
+    entry, m = pick_model(current_planner(), requested)
     if entry and not m:
         print(U(f"rea-video: {entry['id']} 不是视频生成模型（需要支持文生视频或首帧生视频）。可选生视频模型：rea-video models",
                 f"rea-video: {entry['id']} is not a video generation model (needs text-to-video or first-frame image-to-video). Available models: rea-video models"), file=sys.stderr)
@@ -740,8 +751,9 @@ def cmd_plan(args) -> int:
             rewritten = rewrite_prompts(plan, out, client=_vlm_client(out))
         b = finalize(b, out, engine=intent.get("model"))
         plan = b.get("production_plan") or {}
+        accepted = sum((plan.get("prompts") or {}).get(uid) == text for uid, text in rewritten.items())
         print(T("已按 {m} 的写法自动重写 {n} 段提示词 → {f}", "Rewrote {n} unit prompt(s) for {m} → {f}",
-                m=m["id"], n=len(rewritten), f=out / "remake" / "prompts.json"))
+                m=m["id"], n=accepted, f=out / "remake" / "prompts.json"))
     from .integrations.capsule_cinema import image_ref_frames
 
     with span("导出复刻参考素材", group="report"):
@@ -758,8 +770,8 @@ def cmd_plan(args) -> int:
     prompts = plan.get("prompts") or {}
     ready = sum(bool(prompts.get(u["id"])) for u in units)
     note("提示词编排", group="result", units=len(units), ready=ready)
-    args.finalized = bool(units) and ready == len(units)
     cs = plan.get("checks") or []
+    args.finalized = bool(units) and ready == len(units) and not any(c["level"] == "error" for c in cs)
     if cs:
         print(T("方案检查：", "Plan checks:"))
         print("\n".join(check_lines(cs)))
@@ -849,7 +861,7 @@ def cmd_memory(args) -> int:
         n = export_labels(Path(args.export_labels))
         print(U(f"已导出 {n} 条视频的纠正到 {args.export_labels}（先把 path 填好，再用 rea-video eval 评测）", f"exported corrections for {n} videos to {args.export_labels} (fill in path, then score with rea-video eval)"))
         return 0
-    print("\n".join(summary_lines()))
+    print("\n".join(summary_lines(history=args.history)))
     return 0
 
 
@@ -969,18 +981,29 @@ def cmd_deliver(args):
     # compiled for every current unit. Check the saved plan without re-running it.
     if (out / "breakdown.json").is_file():
         try:
-            plan = json.loads((out / "breakdown.json").read_text(encoding="utf-8-sig")).get("production_plan") or {}
+            from .prompt_state import pending_units
+
+            b = json.loads((out / "breakdown.json").read_text(encoding="utf-8-sig"))
+            plan = b.get("production_plan") or {}
             ids = {u["id"] for u in plan.get("units") or []}
             if ids:
                 result.update(prompt_status="draft", units=len(ids), ready=0)
                 path = out / "remake" / "prompts.json"
+                saved = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+                if not isinstance(saved, dict):
+                    raise ValueError("invalid prompts.json")
+                pending = pending_units(b, out, saved)
+                if pending:
+                    result["needs_review"] = pending
+                errors = [c["msg"] for c in plan.get("checks") or [] if c.get("level") == "error"]
+                if errors:
+                    result["prompt_errors"] = errors
                 if path.is_file():
-                    saved = json.loads(path.read_text(encoding="utf-8-sig"))
                     compiled = plan.get("prompts") or {}
-                    ready = sum(isinstance(saved.get(k), str) and bool(saved[k].strip())
+                    ready = sum(k not in pending and isinstance(saved.get(k), str) and bool(saved[k].strip())
                                 and saved[k].strip() == str(compiled.get(k, "")).strip() for k in ids)
-                    result.update(ready=ready, prompt_status="complete" if ready == len(ids) else "incomplete")
-                    if ready:
+                    result.update(ready=ready, prompt_status="complete" if ready == len(ids) and not errors else "incomplete")
+                    if ready and not pending and not errors:
                         result["prompts"] = str(path)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             result["prompt_status"] = "unverified"
@@ -1034,11 +1057,11 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--no-ocr", action="store_true", help="不做 OCR（字幕/花字时间轴也会跳过，只剩贴纸检测）")
     d.add_argument("--ocr-lang", choices=OCR_LANGS, help="字幕/花字的语言：zh 中英（默认）、en 纯英文、ja 日文、ko 韩文（后三种首次使用自动下载识别模型）；也可用 prefs ocr_lang 设成默认")
     d.add_argument("--no-packaging", action="store_true", help="跳过剪辑包装层（整片字幕时间轴、花字、贴纸/动图、音效卡点）；省掉约每分钟 30–50 秒")
-    d.add_argument("--lang", choices=LANGS, help="报告、结论和 VLM 描述的语言：zh（默认）/ en；按用户提问的语言选，也可用 prefs lang 设成默认")
+    d.add_argument("--lang", choices=LANGS, help="分镜、报告和 VLM 描述的语言：zh（默认）/ en；按用户提问的语言选，也可用 prefs lang 设成默认")
     d.add_argument("--workers", type=int, default=6, help="同时看画面的模型调用数")
-    d.add_argument("--max-vlm-shots", type=int, default=60, help="最多发给 VLM 的调用数（默认 60；镜头更多时优先看最拿不准的，其余只靠确定性取证）")
+    d.add_argument("--max-vlm-shots", type=int, default=60, help="逐镜分析最多调用 VLM 的次数（默认 60），其余镜头沿用本地分析结果")
     d.add_argument("--engine", help="复刻提示词的目标格式。未指定且无偏好时使用 Seedance 2.5 格式，不提交视频生成任务")
-    d.add_argument("--meta", help='平台元数据 JSON，例如 {"aigc": true, "music": {"title": "xx", "author": "yy", "is_original": false, "popular": true}}')
+    d.add_argument("--meta", help='平台元数据 JSON，例如 {"music": {"title": "xx", "author": "yy"}}')
     d.add_argument("--agent-audio", action="store_true", help="当前智能体能收听本次音频，优先交给它听取")
     d.add_argument("--no-asr", action="store_true", help="不做本地语音识别（装了 rea-video[asr] 才会做：在人声干声上识别台词和时间，首次使用下载约 160 MB 模型）")
     d.add_argument("--asr-lang", choices=ASR_LANGS, help="台词的语言：auto（默认，SenseVoice 自动识别中/英/日/韩/粤）、bn 孟加拉语（换用孟加拉语识别模型，首次使用自动下载约 90 MB）；也可用 prefs asr_lang 设成默认")
@@ -1122,7 +1145,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("-o", "--out", default="out/tiles.jpg")
     t.set_defaults(func=cmd_tiles)
 
-    fr = sub.add_parser("frames", help="代码渲染镜头按场景切分，取原尺寸帧、画上去的那一层（抠图 + 采样点）和底色 / 背景光 / 前景颜色（decompose 会自动跑）")
+    fr = sub.add_parser("frames", help="手动为图形镜头提取场景帧、图层及采样点")
     fr.add_argument("out_dir", help="decompose 的输出目录")
     fr.add_argument("--every", type=float, default=0.25, help="采样间隔秒数（默认 0.25）")
     fr.add_argument("--points", type=int, default=4000, help="每个场景取多少个采样点（默认 4000）")
@@ -1194,11 +1217,11 @@ def main(argv: list[str] | None = None) -> int:
     rv.add_argument("--force", action="store_true", help="覆盖已有的 review_answers.json")
     rv.set_defaults(func=cmd_review)
 
-    ar = sub.add_parser("apply-review", help="把 agent 看图的答案并入结论，重写 breakdown.json 和报告")
+    ar = sub.add_parser("apply-review", help="合入逐镜复核结果，更新 breakdown.json 和复刻报告")
     ar.add_argument("out_dir")
     ar.add_argument("answers", nargs="?", help="答案文件（默认 <out_dir>/review_answers.json）")
     ar.add_argument("--by", help="复核者名字（写进报告）")
-    ar.add_argument("--lang", choices=LANGS, help="在这一步换报告语言：结论、证据和报告文字重新生成，VLM 已写好的描述和提示词保持原语言")
+    ar.add_argument("--lang", choices=LANGS, help="切换报告语言并重新生成报告文字，VLM 已写好的描述和提示词保持原语言")
     ar.set_defaults(func=cmd_apply_review)
 
     co = sub.add_parser("correct", help="用户指出判错：改正这条视频的结论，并记入记忆（以后同类镜头会提示复核）")
@@ -1236,7 +1259,8 @@ def main(argv: list[str] | None = None) -> int:
     pf.add_argument("--remove-note", type=int, metavar="N")
     pf.set_defaults(func=cmd_prefs)
 
-    me = sub.add_parser("memory", help="看记住了什么：偏好、常见纠正类型；可导出为评测样本")
+    me = sub.add_parser("memory", help="查看已保存的用户偏好和说明")
+    me.add_argument("--history", action="store_true", help="同时查看以往的纠正记录摘要")
     me.add_argument("--export-labels", metavar="YAML")
     me.set_defaults(func=cmd_memory)
 
@@ -1248,7 +1272,7 @@ def main(argv: list[str] | None = None) -> int:
     # Compatibility scripts can still use maintenance/export commands by name.
     # Keep the discovery surface focused on the remake workflow.
     public = {"doctor", "survey", "decompose", "audio", "review", "apply-review", "summary",
-              "plan", "deliver", "trace", "timing", "stems", "tiles", "frames", "pdf", "prefs", "memory", "models"}
+              "plan", "deliver", "trace", "timing", "stems", "tiles", "pdf", "prefs", "memory", "models"}
     sub._choices_actions[:] = [a for a in sub._choices_actions if a.dest in public]
     sub.metavar = "{" + ",".join(a.dest for a in sub._choices_actions) + "}"
     from .cli_en import localize

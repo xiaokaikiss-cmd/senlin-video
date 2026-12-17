@@ -1,4 +1,6 @@
-# What it detects
+# Legacy reference · What it detects
+
+> This page explains older reports. For new tasks, follow the [remake workflow](cli.md) to review shots, motion and sound and prepare prompts for the entire video.
 
 ## How the picture was made
 

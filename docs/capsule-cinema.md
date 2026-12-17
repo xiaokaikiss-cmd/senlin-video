@@ -24,6 +24,6 @@ rea-video assemble out/ref/breakdown.json out/ref/remake/results.json
 
 - 生成的镜头：一个生成单元的每次调用一个任务，输入方式照方案（参考原片视频 / 每镜一张原片关键帧 / 首尾帧 / 纯文字），提示词用 `remake/prompts.json` 里的最终版；方案检查有错误时不出任务。
 - 静态图推拉、静帧：不调模型，`assemble` 用测得的缩放/平移参数在本地重建。
-- 代码渲染、录屏镜头：默认保留原片（`keep_original`），重建请按报告中的文字轨/版式用 Remotion 实现。
+- 旧任务中标有 `keep_original` 的图形或录屏片段沿用原片。
 - 只跑一部分：`remake-run ... --only G2`（生成单元），或 `--only 2,5` / `--only shot_002`（包含这些镜头的单元）。有镜头没生成出视频时，命令以非 0 退出，失败详情在 results.json。
 - capsule-cinema 不在默认路径（`~/code/github/capsule-cinema`）时，用 `rea-video prefs capsule_root <路径>` 设一次；或者每次都带 `--capsule-root`，`remake-run` 要和 `remake-plan` 一致；jobs.json 里记录的路径对不上会拒绝执行。

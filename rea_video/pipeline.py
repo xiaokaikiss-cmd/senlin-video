@@ -1,7 +1,6 @@
 """decompose(): the end-to-end reverse-engineering pass for one video."""
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import threading
@@ -20,7 +19,8 @@ from .diagnostics import measured, note, span, submit, timed, trace_decompose
 from .features import collect_all_samples, collect_samples, crop_box, intersect_box, photo_letterbox, shot_features
 from .media import cut_clip, extract_frame, extract_frames, require_tools, video_info
 from .overlay import ocr_frames, persistent_template, shot_ocr_frames, shot_ocr_items, static_overlays, summarize_text
-from .plan import Planner
+from .plan import current_planner, planner_scope
+from .reuse import file_key, read_cache, video_hashes, write_cache
 from .readings import shot_description, shot_overlay_text  # noqa: F401
 from .motion import element_crops, motion_events, palette, strip_frames
 from .shots import build_track, detect_shots
@@ -30,13 +30,6 @@ from .faces import MIN_AREA, shot_faces
 from .visual import shot_sheet, storyboard
 from .i18n import T, join, semi, set_lang
 from .vlm import make_client, max_tokens_ceiling, SHOT_PROMPT, SILENT_NOTE, SOUND_NOTE, TAKE_NOTE, WHOLE_FRAMES_NOTE, WHOLE_MAX_SHEETS, WHOLE_PROMPT, WHOLE_SOUND_KEYS, normalize_shot_result, normalize_whole, prompt_lang_note, shot_hints, take_results, vlm_note
-
-
-def _sha256_head(path: Path, limit: int = 64 << 20) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        h.update(f.read(limit))
-    return h.hexdigest()
 
 
 TAKE_MAX_S, TAKE_MAX_PIECES = 12.0, 8  # one VLM look at most this long / this many jump-cut pieces
@@ -217,15 +210,10 @@ _EN_PROMPT_FIELDS = (re.compile(r'\n[ \t]*"(?:video|motion)_prompt_en": "[^"\n]*
 
 
 def without_english_prompts(prompt: str) -> str:
-    """The shot question without the English copies of the replication prompts (REA_PROMPTS_EN=0): shorter answers
-    when only the prompts in the report language are wanted."""
+    """Strip the extra English fields from legacy question templates."""
     for pattern in _EN_PROMPT_FIELDS:
         prompt = pattern.sub("", prompt)
     return prompt
-
-
-def english_prompts_wanted() -> bool:
-    return os.getenv("REA_PROMPTS_EN", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def decode_fingerprint() -> str:
@@ -284,10 +272,9 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     prov = {}  # Remake planning only needs media measurements, not provenance checks.
     LOG.info("video %s %dx%d %.2ffps %.2fs", video.name, info.width, info.height, info.fps, info.duration)
 
-    track = measured("构建帧轨迹", build_track, str(video), info)
-    with span("检测镜头") as stats:
-        shots = detect_shots(track)
-        stats["shots"] = len(shots)
+    from .track_cache import scan
+
+    track, shots = scan(str(video), info, out, build_track, detect_shots, need_thumbs=moments)
     LOG.info("detected %d shots", len(shots))
     # the survey (overview first, closer looks where needed): an agent's answers from `rea-video survey`, or the VLM's
     from .survey import key_frames, load_timeline, run as run_survey, source_at, vlm_asker
@@ -360,7 +347,8 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         still_jobs.append((s.start + min(0.05, s.duration / 4), out / "shots" / f"{sid}_first.jpg"))
         still_jobs.append((max(s.start, s.end - min(0.08, s.duration / 4)), out / "shots" / f"{sid}_last.jpg"))
     decode_pool = ThreadPoolExecutor(max_workers=3)
-    samples_job = submit(decode_pool, "提取镜头样本", collect_all_samples, str(video), info, shots)
+    samples_job = submit(decode_pool, "提取镜头样本", collect_all_samples, str(video), info, shots,
+                         source_analysis=not layout_only)
     sheets_job = submit(decode_pool, "提取镜头关键帧", key_sheets, video, info, kf_by_shot)
     if track.n < STILLS_BATCH_EVERY * len(shots):  # dense cuts: one decode beats a seek per still
         times = track.times if track.times is not None else None
@@ -416,7 +404,8 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             crop = intersect_box(lbox["box"], crop)
         # a sticker / GIF sitting on the shot would skew the picture statistics: measure the rest of the frame
         with span("提取画面特征", shot=s.index):
-            feats = shot_features(collect_samples(str(video), info, s, crop=crop) if crop else smp, info.fps)
+            samples = collect_samples(str(video), info, s, crop=crop, source_analysis=not layout_only) if crop else smp
+            feats = shot_features(samples, info.fps)
         if lbox:
             feats.update(picture_box=[round(v, 4) for v in lbox["box"]], picture_aspect=round(lbox["aspect"], 3),
                          bar_share=round(lbox["bar_share"], 3))
@@ -451,7 +440,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         shot_sheet(sheet_frames, sheet_times, out / "shots" / f"{sid}.jpg", n=len(sheet_frames) if sheet_frames is not smp.frames else 4)
         motion = None
         if (facts.get("layout") or top(probs)[0]) in ("code_render", "screen_capture") or facts.get("graphic_score", 0.0) >= 0.5:
-            # rendered picture: element-level motion timeline, key-frame strip and hex palette for a code remake
+            # Keep the motion, colours and visual sheets for shot review, including phone UI and effects.
             with span("分析动效与抽帧", shot=s.index):
                 motion = motion_events(video, info, s.start, s.duration, text.get("items"))
                 sframes, stimes = strip_frames(video, info, s.start, s.duration)
@@ -530,8 +519,6 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                 if client.media in ("both", "video"):
                     prompt += SOUND_NOTE if spoken else SILENT_NOTE
                 prompt += prompt_lang_note()
-                if not english_prompts_wanted():
-                    prompt = without_english_prompts(prompt)
                 fallback = None
                 try:
                     with span("逐镜判读", group="model", shot=first["index"], shots=len(unit)):
@@ -567,7 +554,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
                     note("镜头判读已降级", group="fallback", shot=first["index"], mode=fallback)
                 answers = take_results(raw, len(unit)) if len(unit) > 1 else [raw]
                 for i, (rec, ans) in enumerate(zip(unit, answers)):
-                    rec["vlm"] = normalize_shot_result(ans)
+                    rec["vlm"] = normalize_shot_result(ans, source_analysis=not layout_only)
                     if fallback:
                         rec["vlm"]["_fallback"] = fallback
                     if len(unit) > 1:
@@ -677,7 +664,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     )
     breakdown = {
         "schema": SCHEMA, "tool": {"name": "rea-video", "version": __version__}, "lang": lang,
-        "source": {"path": str(video), "filename": video.name, "sha256_head": measured("计算视频标识", _sha256_head, video), "width": info.width,
+        "source": {"path": str(video), "filename": video.name, "sha256_head": measured("计算视频标识", video_hashes, video, out)[0], "width": info.width,
                    "height": info.height, "fps": round(info.fps, 3), "duration": round(info.duration, 3), "vcodec": info.vcodec,
                    "aspect_ratio": info.aspect_ratio, "has_audio": info.has_audio, "rotation": info.rotation},
         "provenance": {k: v for k, v in prov.items() if k != "tags"}, "summary": {},
@@ -703,7 +690,9 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
         # A failed analysis must not switch to another provider based on an unrelated API key.
         mclient = vlm_client if vlm_info.get("used") else None
         _moments(breakdown, out, track, stem_info, mclient)
-    if memory:
+    # The correction log stores provenance judgements. Preferences, cast, swaps
+    # and this task's own reviews come from separate sources.
+    if memory and not layout_only:
         from .memory import reapply
 
         n = measured("应用历史纠正", reapply, breakdown)
@@ -711,7 +700,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             LOG.info("re-applied %d earlier user correction(s) for this file", n)
     from .layers import scene_frames, shot_label
 
-    if any(shot_label(r) == "code_render" for r in shot_records):
+    if not layout_only and any(shot_label(r) == "code_render" for r in shot_records):
         LOG.info("rendered shots: scenes, full-size frames and the drawn layer (frames/)")
         try:  # an extra for the remake: a failure here must not lose the breakdown and report
             sc = measured("提取场景与图层", scene_frames, out, breakdown=breakdown)
@@ -843,23 +832,24 @@ def _user_real(material: dict, real: bool) -> None:
     material["user_corrected"] = True
 
 
-def visual_opinion(rec: dict) -> dict | None:
+def visual_opinion(rec: dict, *, source_analysis: bool = True) -> dict | None:
     """What a model saw in the shot: the VLM answer, an agent's review (rea-video apply-review), or both averaged;
     with neither, the survey's look at the whole video (how this stretch was made, from the overview)."""
     v, a = rec.get("vlm"), rec.get("review")
     if not (v or a):
-        return rec.get("survey_look")
+        return rec.get("survey_look") if source_analysis else None
     if not (v and a):
         return v or a
     merged = dict(v)
-    if v.get("label_probs") and a.get("label_probs"):
-        merged["label_probs"] = {k: (v["label_probs"].get(k, 0.0) + a["label_probs"].get(k, 0.0)) / 2 for k in LABEL_ZH}
-    elif a.get("label_probs"):
-        merged["label_probs"] = a["label_probs"]
-    if a.get("image_source") and a["image_source"] != "unknown":
-        merged["image_source"] = a["image_source"]
-    if a.get("generator_guess"):
-        merged["generator_guess"] = a["generator_guess"]
+    if source_analysis:
+        if v.get("label_probs") and a.get("label_probs"):
+            merged["label_probs"] = {k: (v["label_probs"].get(k, 0.0) + a["label_probs"].get(k, 0.0)) / 2 for k in LABEL_ZH}
+        elif a.get("label_probs"):
+            merged["label_probs"] = a["label_probs"]
+        if a.get("image_source") and a["image_source"] != "unknown":
+            merged["image_source"] = a["image_source"]
+        if a.get("generator_guess"):
+            merged["generator_guess"] = a["generator_guess"]
     if a.get("description"):
         merged["description"] = a["description"]
     seen_assets = list(v.get("embedded_assets") or [])
@@ -1032,7 +1022,31 @@ def _agent_review_dispute(dt: str, vt: dict | None, rv: dict | None, reviewed: b
     return None
 
 
+def _refresh_storyboard(shots: list[dict], out: Path) -> bool:
+    """Return True when the storyboard is already current. Prompts do not affect this image."""
+    target = out / "storyboard.jpg"
+    cache = out / ".reuse" / "storyboard.json"
+    frames = [(out / r["assets"]["first_frame"], "shot", f"#{r['index']}  {r['duration']:.2f}s",
+               r["start"], r["end"]) for r in shots]
+    inputs = [[file_key(path), *labels] for path, *labels in frames]
+    complete = bool(inputs) and all(item[0] for item in inputs)
+    previous = read_cache(cache) if complete else {}
+    if (previous.get("v") == 1 and previous.get("inputs") == inputs
+            and previous.get("output") and previous["output"] == file_key(target)):
+        return True
+    items = []
+    for path, *labels in frames:
+        img = read_image(path)
+        if img is not None:
+            items.append((img, *labels))
+    result = storyboard(items, target)
+    if result and complete and len(items) == len(frames):
+        write_cache(cache, {"v": 1, "inputs": inputs, "output": file_key(target)})
+    return False
+
+
 @timed("复核与导出", group="report")
+@planner_scope()
 def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: bool = False) -> dict:
     """(Re)classify every shot from stored features + VLM answers, plan replication,
     summarise and write breakdown.json / reports. Safe to call again after the
@@ -1061,7 +1075,7 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: 
     audio = breakdown.get("audio", {})
     prov = breakdown.get("provenance", {})
     template = breakdown.get("global_layers", {})
-    planner = Planner()
+    planner = current_planner()
     pack = breakdown.get("packaging")
     if pack:
         from .packaging import merge_vlm, shot_layers
@@ -1090,7 +1104,7 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: 
     video_meta = {"aspect_ratio": breakdown["source"]["aspect_ratio"]}
     for rec in shot_records:
         fam = rec["deterministic"]["facts"].get("temporal_family", "dynamic")
-        seen = visual_opinion(rec) or {}
+        seen = visual_opinion(rec, source_analysis=not layout_only) or {}
         user = rec.get("user") or {}
         if layout_only:
             label = rec["deterministic"]["facts"]["layout"]
@@ -1167,8 +1181,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: 
         if label == "cg_3d":  # fur/foliage in a 3D render looks photographic; only trust screenshot panels there
             embedded = [e for e in embedded if e["kind"] in ("screenshot", "screen_recording")]
         rec["material"] = material_summary(label, img_src if label in ("static_hold", "still_motion", "screen_capture") else None, embedded,
-                                           seen or None, moving=fam != "frozen")
-        if user.get("real_material") is not None:
+                                           seen or None, moving=fam != "frozen", source_analysis=not layout_only)
+        if not layout_only and user.get("real_material") is not None:
             _user_real(rec["material"], bool(user["real_material"]))
         rec["verdict"] = seen.get("description") or ""
         rec.pop("ai_edits", None)
@@ -1216,16 +1230,8 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: 
         "references": refs,
         "vlm": vlm_note(breakdown.get("analysis", {}).get("vlm") or {}, breakdown.get("analysis", {}).get("review")),
     }
-    sb_items = []
-    import cv2
-
-    with span("绘制分镜表", group="report"):
-        for r in shot_records:
-            img = read_image(out / r["assets"]["first_frame"])
-            if img is not None:
-                sb_items.append((img, "shot", f"#{r['index']}  {r['duration']:.2f}s",
-                                 r["start"], r["end"]))
-        storyboard(sb_items, out / "storyboard.jpg")
+    with span("绘制分镜表", group="report") as stats:
+        stats["reused"] = _refresh_storyboard(shot_records, out)
 
     from .aspects.base import PHOTOGRAPHIC
     from .aspects.grade import measure_frames
@@ -1265,10 +1271,10 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: 
     # A reused output folder can still have a stem from an earlier run.
     has_effects_stem = bool((breakdown.get("stems") or {}).get("effects")) and fx.is_file()
     if has_effects_stem:  # effects found on their own separated track replace the onsets picked off the mix
-        from .effects import detect as detect_effects
+        from .effects import detect_for_task as detect_effects
 
         with span("检测独立音效"):
-            audio["sfx"] = {"events": detect_effects(fx), "source": "effects_stem"}
+            audio["sfx"] = {"events": detect_effects(fx, out), "source": "effects_stem"}
     breakdown["audio_plan"] = merge_audio_with_vlm(audio, breakdown.get("whole_video_vlm"))
     if pack:
         from .packaging import finalize_pack
@@ -1369,7 +1375,11 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None, *, initial: 
                 export_moments(breakdown, out)
         except Exception as exc:  # noqa: BLE001
             LOG.warning("special moments export failed: %s", str(exc)[:160])
-    code_idx = sorted(r["index"] for r in shot_records if r["base"]["label"] == "code_render")
+    # Old task folders can still contain frames/. Leave those files alone and
+    # don't point the current prompt-only report at a stale redraw export.
+    if layout_only:
+        breakdown.pop("layer_scenes", None)
+    code_idx = [] if layout_only else sorted(r["index"] for r in shot_records if r["base"]["label"] == "code_render")
     src_path = (breakdown.get("source") or {}).get("path", "")
     if code_idx and src_path and Path(src_path).is_file():
         from .layers import scene_frames

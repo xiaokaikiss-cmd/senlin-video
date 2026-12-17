@@ -7,5 +7,5 @@
 - performance 和 aspects 对照任务里的字段模板，填写表情、动作变化、景别、机位、运镜、光线、色彩和画面形式。大幅度运动保留完整姿势、动作和背景变化。
 - 对照角色、场景和道具整理 cast。跨镜头使用同一角色参考图。重复片段可用 same_clip_as 对应原镜号，保留重复播放的位置。
 - embedded_assets 记录复刻需用的图像和素材。区分后期字幕和实物上的文字。按时间核对 packaging、贴纸、转场、音乐卡点和音效，不确定的声音单独标注。
-- 需要补写复刻提示词时用 replication 中原有的 image_prompt、video_prompt 和 video_prompt_en 字段。按当前单元引用参考图，保留人物、台词、声音、运镜和光线细节。
+- 在 replication 中只填写中文首帧提示词 image_prompt、视频提示词 video_prompt 和纯动态提示词 motion_prompt。按当前单元引用参考图，保留人物、台词、声音、运镜和光线细节。
 - 修改答案后再用 apply-review 合入同一任务。不要用空答案覆盖已有观察。

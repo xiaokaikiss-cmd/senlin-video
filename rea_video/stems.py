@@ -161,15 +161,15 @@ def extract_stems(path: str | Path, out_dir: str | Path) -> dict:
         got["effects"] = fx["effects"]
         got["level_db"]["effects"] = fx["level_db"]
         got["effects_model"] = fx["model"]
-        save_wav(_without_effect_hits(inst, fx["effects"]), out / "music.wav")
+        save_wav(_without_effect_hits(inst, fx["effects"], out_dir), out / "music.wav")
     return got
 
 
-def _without_effect_hits(inst: np.ndarray, effects_wav: str | Path) -> np.ndarray:
+def _without_effect_hits(inst: np.ndarray, effects_wav: str | Path, out_dir: str | Path | None = None) -> np.ndarray:
     """The accompaniment with the effects track taken out only where an effect sounds; the music elsewhere stays as it is."""
-    from .effects import detect
+    from .effects import detect_for_task
 
-    hits = detect(effects_wav)
+    hits = detect_for_task(effects_wav, out_dir)
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(effects_wav), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     if not hits or r.returncode != 0 or not r.stdout:
         return inst
@@ -200,38 +200,84 @@ def _without_effect_hits(inst: np.ndarray, effects_wav: str | Path) -> np.ndarra
 SFX_DIR = "sfx"
 
 
+def _clip_digest(path: Path) -> str | None:
+    """A short WAV is cheap to check, even if an editor preserved its size and date."""
+    try:
+        if path.is_file() and path.stat().st_size > 100:
+            return sha256_file(path)
+    except OSError:
+        pass
+    return None
+
+
+def _cut_clip(src: str | Path, event: dict, path: Path, prior: dict | None) -> dict | None:
+    start = max(0.0, float(event.get("t", 0.0)) - 0.12)  # keep the attack
+    dur = min(max(float(event.get("dur") or 0.0), 0.3) + 0.35, 1.5)
+    window = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}"]
+    audio = ["-vn", "-ac", "1", "-ar", "22050", "-af", "afade=t=out:st={:.3f}:d=0.08".format(max(0.0, dur - 0.08)),
+             "-c:a", "pcm_s16le"]
+    args = window + audio
+    if (isinstance(prior, dict) and prior.get("args") == args
+            and prior.get("sha256") and prior["sha256"] == _clip_digest(path)):
+        return prior
+    # A failed or interrupted recut must not publish a half-written file.
+    temp = path.with_name(f".{path.stem}.{uuid.uuid4().hex}.wav")
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *window, "-i", str(src), *audio, str(temp)], capture_output=True)
+        if r.returncode == 0 and (digest := _clip_digest(temp)):
+            temp.replace(path)
+            return {"args": args, "sha256": digest}
+    finally:
+        temp.unlink(missing_ok=True)
+    return None
+
+
 def cut_sfx(src: str | Path, sfx: list[dict], out_dir: str | Path, limit: int = 60, groups: list[dict] | None = None) -> int:
     """Cut one short clip per sound effect from the provided source into out_dir/sfx/sfx_NN.wav.
     The caller chooses the separated effects track or the original audio. Sets e["clip"];
-    returns how many were written."""
-    import shutil
+    returns the number of usable clips, including unchanged clips from this task."""
+    from .reuse import file_key, read_cache, write_cache
 
     d = Path(out_dir) / SFX_DIR
-    shutil.rmtree(d, ignore_errors=True)
     for e in sfx:
         e.pop("clip", None)
-    if not sfx or not Path(src).is_file():
+    for g in groups or []:
+        g.pop("clip", None)
+    if not src or not Path(src).is_file():
         return 0
-    picks = [(k, sfx[g["rep"]]) for k, g in enumerate(groups, 1)] if groups is not None else list(enumerate(sfx[:limit], 1))
-    if not picks:
-        return 0
-    d.mkdir(parents=True, exist_ok=True)
-    n = 0
-    for i, e in picks[:limit]:
-        t = float(e.get("t", 0.0))
-        a = max(0.0, t - 0.12)  # a little lead-in so the attack is heard
-        dur = min(max(float(e.get("dur") or 0.0), 0.3) + 0.35, 1.5)
+    picks = [sfx[g["rep"]] for g in groups] if sfx and groups is not None else sfx[:limit]
+    picks = picks[:limit]
+    cache = Path(out_dir) / ".reuse" / "sfx.json"
+    old = read_cache(cache)
+    previous = old.get("clips") if isinstance(old.get("clips"), dict) else {}
+    source = file_key(src)
+    reusable = source is not None and source == old.get("source")
+    clips = {}
+    if picks:
+        d.mkdir(parents=True, exist_ok=True)
+    for i, e in enumerate(picks, 1):
         f = d / f"sfx_{i:02d}.wav"
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a:.3f}", "-t", f"{dur:.3f}", "-i", str(src), "-vn",
-                            "-ac", "1", "-ar", "22050", "-af", "afade=t=out:st={:.3f}:d=0.08".format(max(0.0, dur - 0.08)),
-                            "-c:a", "pcm_s16le", str(f)], capture_output=True)
-        if r.returncode == 0 and f.is_file() and f.stat().st_size > 100:
+        row = _cut_clip(src, e, f, previous.get(f.name) if reusable else None)
+        if row:
+            clips[f.name] = row
             e["clip"] = f"{SFX_DIR}/{f.name}"
-            n += 1
+    if source and source == file_key(src) and (previous or clips):
+        # Remove only our surplus clips. Never delete the whole directory or other files in it.
+        expected = {f"sfx_{i:02d}.wav" for i in range(1, len(picks) + 1)}
+        for name in previous.keys() - expected:
+            row = previous[name]
+            if (name.startswith("sfx_") and name.endswith(".wav") and name[4:-4].isdigit()
+                    and isinstance(row, dict) and row.get("sha256") and row["sha256"] == _clip_digest(d / name)):
+                (d / name).unlink(missing_ok=True)
+        current = {"source": source, "clips": clips}
+        if current != old:
+            write_cache(cache, current)
+    if not sfx:
+        return 0
     for g in groups or []:  # one clip per distinct sound, shared by every time it is used
         clip = sfx[g["rep"]].get("clip")
         g["clip"] = clip
         for i in g.get("members") or [j for j, e in enumerate(sfx) if e.get("group") == g["id"]]:
             if clip:
                 sfx[i]["clip"] = clip
-    return n
+    return len(clips)
