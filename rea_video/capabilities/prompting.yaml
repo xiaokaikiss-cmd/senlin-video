@@ -33,7 +33,7 @@ models:
     structure: >-
       四块：素材指代 → 一句话概述（主体 + 地点 + 事件 + 题材 / 风格 + 特殊运镜）→ 具体情节（按时间戳或「镜头 N」分段，逐段写画面、运镜、动作、台词、音效）→ 结尾写全程不变的东西（机位、环境、声音、氛围）
     language: 中文、英文都支持，官方没说哪个更好；台词语言要统一
-    length: 中文 500 字以内，英文 1000 词以内，超出会丢细节
+    length: 英文 1000 词以内，超出会丢细节
     multi_shot: >-
       「镜头 N」或整数秒时间戳都可以：「0-3 秒…3-7 秒…」，首尾相接不留空；也认「第 2 秒…」「3 秒后…」。不要用时间戳写频率（「一秒摇头 3 次」）。转场写触发点和方式。时间戳是节奏参考，不是逐帧精确
     references: >-
@@ -68,7 +68,6 @@ models:
       - https://fal.ai/learn/devs/seedance-2-5-prompting-guide
       - https://runway.com/resources/seedance-2-5-prompt-guide
     lint:
-      max_cjk: 500
       forbid:
         - {re: '编辑视频|增加|加上|删除|去掉|修改|替换|改成|换成|延长|延续|续写', when: refs, level: warn, why: 带参考素材时这些词会让请求被当成编辑或续写任务：换个说法，或把 omni_reference_task_type 设成 reference}
 

@@ -1,4 +1,4 @@
-<!-- senlin-video 0.1.3 · Reuse unchanged assets and write Chinese remake prompts without duplicate translations -->
+<!-- senlin-video 0.1.4 · Reuse unchanged assets and write Chinese remake prompts without duplicate translations -->
 # senlin-video CLI reference
 
 Give the agent a video and ask, “Prepare Seedance 2.5 prompts for the entire clip. Keep the actions, dialogue and camera moves.” It follows the [remake workflow](../../skills/rea-video/SKILL.md) and runs the local CLI. The project is called senlin-video. The command and skill directory keep the name `rea-video` for compatibility.

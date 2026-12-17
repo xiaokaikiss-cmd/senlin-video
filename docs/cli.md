@@ -1,4 +1,4 @@
-<!-- senlin-video 0.1.3 · 精简复刻流程，复用未变素材，默认只写中文提示词 -->
+<!-- senlin-video 0.1.4 · 精简复刻流程，复用未变素材，默认只写中文提示词 -->
 # senlin-video 命令行参考
 
 日常使用可以直接把视频交给智能体，例如“帮我复刻这条视频，整片按 Seedance 2.5 编排提示词，保留人物动作、台词和运镜”。智能体按 [操作流程](../skills/rea-video/SKILL.md) 调用本机的 `rea-video`。项目名为 senlin-video，命令和技能目录沿用 `rea-video`。

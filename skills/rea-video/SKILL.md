@@ -3,7 +3,7 @@ name: rea-video
 description: senlin-video 视频复刻。用户提供参考视频，想做同款、还原分镜、复刻部分镜头、换人、换商品或提取 Seedance 2.5 复刻提示词时使用。提取动作、运镜、台词和参考素材，输出分镜、复刻提示词及耗时报告。Use for video remakes, subject or product replacement and shot-by-shot prompts.
 ---
 
-<!-- senlin-video version: 0.1.3 -->
+<!-- senlin-video version: 0.1.4 -->
 
 # senlin-video 视频复刻
 
