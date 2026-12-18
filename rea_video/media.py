@@ -211,6 +211,8 @@ def iter_frames(
     gray: bool = False,
     fps: float | None = None,
     crop: tuple[float, float, float, float] | None = None,
+    *,
+    sample_at_start: bool = False,
 ) -> Iterator[np.ndarray]:
     """Yield decoded frames (BGR uint8, or gray if gray=True) at the requested width.
     By default frames are passed through untouched (no fps resampling) so duplicate-frame
@@ -223,7 +225,9 @@ def iter_frames(
             # the first frame (half a frame past the seek point) at time zero, or the rate filter repeats it and every
             # frame after it lands one late
             vf.append("setpts=PTS-STARTPTS")
-        vf.append(f"fps={fps:g}")
+        # At low OCR rates the default sample near the middle of the first interval can
+        # miss a short opening title. Leave motion estimation and reference frames alone.
+        vf.append(f"fps={fps:g}:round=up" if sample_at_start else f"fps={fps:g}")
     if crop:
         cx, cy, cw, ch = crop
         vf.append(f"crop=trunc(iw*{cw:.4f}/2)*2:trunc(ih*{ch:.4f}/2)*2:trunc(iw*{cx:.4f}):trunc(ih*{cy:.4f})")

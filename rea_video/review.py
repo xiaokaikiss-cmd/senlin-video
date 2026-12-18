@@ -50,7 +50,7 @@ motion_prompt（首帧/首尾帧模式下的<PROMPT_LANG>纯动态提示词：�
 答案顶层的 aspects 描述整片的机位、场景、整体布光、剪辑手法和视频形式。
 
 有人在表演的镜头填 performance（表演和情绪；报告「表演与情绪」一节和生成单元的提示词都用它，复刻时表情、动作、语气靠它还原）。
-看 sheet 里的关键帧（表情峰值、动作转折都在里面），表情变化快的镜头用 zoom_cmd 抽帧细看；语气和音色只按实际听到的声音写。
+看 sheet 里的关键帧（表情峰值、动作转折都在里面），表情变化快的镜头用 zoom_cmd 抽帧细看。语气和音色只按模型直接听到的声音写。无法直接听时沿用已有台词，语气和音色待确认。禁止播放分轨、音效或录制系统声音。
 {PERF_GUIDE}
 
 每个镜头再填 narrative（这个镜头在讲什么）：role 选它在叙事上的作用，point 用一句话写它讲的那一点（去掉具体的人和产品也成立的写法，
@@ -95,11 +95,15 @@ def build_tasks(breakdown: dict, out_dir: str) -> tuple[dict, dict]:
     shots = []
     said: dict[int, str] = {}  # subtitles inside each shot: what the shot says, for its place in the story
     subs = [c for c in (breakdown.get("packaging") or {}).get("text_cues", []) if c.get("kind") == "subtitle" and c.get("text")]
+    speech = (breakdown.get("speech") or {}).get("lines") or []
+    spoken: dict[int, str] = {}
     for rec in breakdown["shots"]:
-        said[rec["index"]] = " ".join(c["text"] for c in subs if rec["start"] <= (c["t0"] + c["t1"]) / 2 < rec["end"])[:160]
-        if not said[rec["index"]]:  # no burned-in subtitles here: what the recognizer heard, when it ran
-            said[rec["index"]] = " ".join(ln["text"] for ln in (breakdown.get("speech") or {}).get("lines") or []
-                                          if rec["start"] <= (ln["start"] + ln["end"]) / 2 < rec["end"])[:160]
+        idx = rec["index"]
+        captions = " ".join(c["text"] for c in subs if rec["start"] <= (c["t0"] + c["t1"]) / 2 < rec["end"])[:160]
+        heard = " ".join(ln["text"] for ln in speech if rec["start"] <= (ln["start"] + ln["end"]) / 2 < rec["end"])[:160]
+        said[idx] = captions or heard
+        if captions and heard:
+            spoken[idx] = heard
     for rec in breakdown["shots"]:
         why = []
         if maybe_motion(rec, breakdown) and not move_of(rec):
@@ -116,6 +120,7 @@ def build_tasks(breakdown: dict, out_dir: str) -> tuple[dict, dict]:
             # the sheet already holds the key frames; separate first / last frames would triple the image tokens
             **({"keyframes": [[k["t"], k.get("role", "")] for k in rec["keyframes"]]} if rec.get("keyframes") else {}),
             **({"said": said[rec["index"]]} if said.get(rec["index"]) else {}),
+            **({"spoken": spoken[rec["index"]]} if rec["index"] in spoken else {}),
             "images": {"sheet": rec["assets"]["sheet"], **({"strip": rec["assets"]["strip"]} if rec["assets"].get("strip") else {})},
         })
     pack = breakdown.get("packaging") or {}
@@ -132,6 +137,10 @@ def build_tasks(breakdown: dict, out_dir: str) -> tuple[dict, dict]:
         pk_answers = {"stickers": [{"id": st["id"], "is_overlay": None, "what": ""} for st in sts],
                       "text": [{"id": c["id"], "kind": ""} for c in txt[:80]], "missed": []}
     instructions = INSTRUCTIONS.replace("<PROMPT_LANG>", "英文" if breakdown.get("lang") == "en" else "中文")
+    if spoken:
+        pk_answers["subtitle_verbatim"] = None
+        instructions += ("\n对照同一镜头的字幕 said 和原声转写 spoken，在 packaging.subtitle_verbatim 填写整片情况。"
+                         "逐句跟随原话填 true，只摘关键词或短句填 false。混合、翻译或无法判断时留空。原声台词照原文保留。")
     if breakdown.get("lang") == "en":
         instructions += "\n\n报告语言是英文，description、replication 和其他自由文本都用英文写。"
     # run from the package directory: `tiles .` finds the video, so this file carries no local path
@@ -312,6 +321,9 @@ def apply_answers(breakdown: dict, answers: dict, by: str | None = None) -> dict
         if clean_pk["stickers"] or clean_pk["text"] or clean_pk["missed"]:
             breakdown["packaging"]["review"] = clean_pk
             pk_applied = {k: len(clean_pk[k]) for k in ("stickers", "text", "missed") if clean_pk[k]}
+        if isinstance(pk.get("subtitle_verbatim"), bool) and (breakdown.get("speech") or {}).get("lines"):
+            pk_data["subtitle_verbatim"] = pk["subtitle_verbatim"]
+            pk_applied["subtitles"] = 1
     video_applied: list[str] = []
     st = answers.get("story") if isinstance(answers.get("story"), dict) else {}
     story = {"summary": str(st.get("summary") or "").strip()[:200], "hook": str(st.get("hook") or "").strip()[:200],

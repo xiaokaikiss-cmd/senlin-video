@@ -14,7 +14,7 @@ _NO_VLM_AGENT = "no VLM this run (overrides vlm=on in prefs): write tasks for an
 HELP = {
     "doctor": "check the installed skill, versions and requirements",
     "audio": "merge audio observations or fall back to offline transcription",
-    "decompose.agent_audio": "the current agent can listen to this task's audio",
+    "decompose.agent_audio": "only for native model audio input, never playback. Omit for local SenseVoice by default",
     "deliver": "list this task's actual deliverables and stop network sampling",
     "trace": "record a task-specific agent stage",
     "timing": "inspect live timings, diagnose failures or compare runs",

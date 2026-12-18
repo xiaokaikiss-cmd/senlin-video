@@ -1,4 +1,4 @@
-<!-- senlin-video 0.1.4 · 精简复刻流程，复用未变素材，默认只写中文提示词 -->
+<!-- senlin-video 0.1.5 · 精简复刻流程，复用未变素材，默认只写中文提示词 -->
 # senlin-video 命令行参考
 
 日常使用可以直接把视频交给智能体，例如“帮我复刻这条视频，整片按 Seedance 2.5 编排提示词，保留人物动作、台词和运镜”。智能体按 [操作流程](../skills/rea-video/SKILL.md) 调用本机的 `rea-video`。项目名为 senlin-video，命令和技能目录沿用 `rea-video`。
@@ -56,13 +56,14 @@ rea-video decompose "ref.mp4" --no-vlm --lang zh -o "$OUT"
 
 - 没有手工预览时，省略 `-o "$OUT"` 新建任务。上面的 `--no-vlm` 让本地程序不另调外接视觉模型，当前智能体仍可看图复核。
 - 只有用户已明确启用并配置外接视觉模型时才用 `rea-video decompose "ref.mp4" --vlm --lang zh` 直接开始，程序会自动预览。需要指定配置文件时将 `--env-file "文件路径"` 放在子命令前。
-- 当前会话确实能接收并听取本地音频时，智能体在拆解命令上加 `--agent-audio`。已有有效整片听音结果会先复用。听不了或能力未知时，默认走本地 SenseVoice。不要按模型名猜测是否收到了音频。
+- 只有当前会话能将本地音频直接传给用户配置的模型时才加 `--agent-audio`。已有有效整片听音结果会先复用。不支持或不确定时省略这个参数，默认走本地 SenseVoice。不能靠模型名或电脑能播放音频来判断。
+- 从拆解到复核都静默处理，不启动播放器、不录制系统声音。分轨和音效链接只供用户手动试听。
 
 若 `audio.status` 为 `waiting`，执行下面这一轮。音频和模板路径分别由 `audio.media`、`audio.answers` 给出，均相对本任务目录。
 
 ```bash
 rea-video trace "$OUT" start audio
-# 听音后填写本次模板，无法听取时保持模板原样
+# 直接听完整段后填写模板。无法输入或请求失败时保留 heard=false，立即继续
 rea-video trace "$OUT" stop audio
 rea-video audio "$OUT"
 ```

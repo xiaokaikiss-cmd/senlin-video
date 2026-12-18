@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rea-video"
-version = "0.1.4"
+version = "0.1.5"
 description = "Video remake plans, shot breakdowns, reference frames and Seedance 2.5 prompts."
 readme = "README.md"
 requires-python = ">=3.10"

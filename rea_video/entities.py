@@ -199,12 +199,11 @@ def open_questions(b: dict) -> list[str]:
         if unsure:
             q.append(tag + T("：{k} 是真实素材还是生成的，待确认", ": {k}: real material or generated, to confirm", k=join(unsure)))
     if (b.get("audio") or {}).get("has_audio") and not (vlm.get("whole_ok") and vlm.get("whole_media", "clip") == "clip"):
-        # an image review covers the picture; the soundtrack is only heard by a model that takes video
-        # (a whole-video pass over frame sheets succeeds without hearing anything)
+        # A dialogue transcript alone does not establish that the model heard the mix.
         fx = bool((b.get("stems") or {}).get("effects"))
-        q.append(T("声音没有 AI 听过{r}：人声是真人还是 TTS 是按波形推断的；音效{f}。可以在「声音」里试听分轨和每处音效核对",
-                   "No AI listened to the soundtrack{r}: real voice versus TTS is inferred from the waveform; the effects {f}. "
-                   "Play the stems and each effect under “Sound” to check",
+        q.append(T("整片混音尚未核实{r}。人声是真人还是 TTS 是按波形推断的，音效{f}。分轨和音效仅供用户手动试听",
+                   "The full mix has not been verified{r}. Voice versus TTS is inferred from the waveform. "
+                   "Effects {f}. Track and effect previews are for manual use by the user only.",
                    r=T("（复核只看了画面）", " (the review covered the picture only)") if reviewed else "",
                    f=T("是从单独分离出的音效轨里找的，类型是按声音特征估的", "were found on the separated effects track and their types are estimated from the sound")
                    if fx else T("是从混音里按突然变响的点找的，人声的爆破音、配乐的鼓点也可能被算进去", "were picked off the mix where the sound jumps, so plosives and drum hits can be counted too")))

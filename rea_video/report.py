@@ -343,8 +343,8 @@ def _speakers_md(b: dict) -> list[str]:
         L.append(T("  - 有 {n} 处两人同时说话（{t}），这几处在两人的音轨里都保留着",
                    "  - Two people talk at once in {n} places ({t}); those stay in both speakers' tracks",
                    n=len(ov), t=T("、", ", ").join(_span(a, z) for a, z in ov[:4]) + ("…" if len(ov) > 4 else "")))
-    L.append(T("  - 音色相近的两个人可能被并成一个，同一个人换语气也可能被拆成两个；人数要紧时听各人的音轨确认",
-               "  - Two people with similar voices may be merged, and one person changing tone may be split; listen to the tracks when the head count matters"))
+    L.append(T("  - 音色相近的两个人可能被并成一个，同一个人换语气也可能被拆成两个。可结合画面和台词核对人数",
+               "  - Similar voices may be merged and changes in tone may split a single speaker. Check the count against the frames and dialogue."))
     return L
 
 
@@ -595,7 +595,8 @@ def _audio_md(b: dict) -> list[str]:
     route = b.get("audio_route") or {}
     status, provider = route.get("status"), route.get("provider")
     if status == "waiting":
-        L += [T("- 等待当前智能体听取音轨，台词和语气待核对。", "- Waiting for the current agent to review the audio and dialogue."), ""]
+        L += [T("- 等待当前智能体直接读取音频。无法直接读取时应立即运行本任务的 audio 命令，不要播放。",
+                "- Waiting for native audio input. If unavailable, run this task's audio command immediately without playback."), ""]
     elif status == "unavailable":
         L += [T("- 本地语音识别未完成。{next}", "- Local transcription was unavailable. {next}", next=route.get("next", "")), ""]
     elif status == "done":
@@ -732,7 +733,7 @@ def _audio_md(b: dict) -> list[str]:
     if (b.get("audio_plan") or {}).get("mix"):
         L += [T("**混音**", "**Mix**"), "", f"- {b['audio_plan']['mix']}", ""]
     if (b.get("stems") or {}).get("ok") and _stem_tracks(b):
-        L += [T("**听分轨**", "**Listen to the tracks**"), "", _STEMS_MARK, ""]
+        L += [T("**分轨（供用户手动试听）**", "**Tracks for manual preview**"), "", _STEMS_MARK, ""]
     L += [f'<details class="ref"><summary>{html.escape(T("声音测量与混音细节", "Sound measurements and mixing"))}</summary>', ""] + basis + ["", "</details>"]
     return L
 

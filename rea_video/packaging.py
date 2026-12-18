@@ -340,7 +340,7 @@ def ocr_pass(path: str | Path, info: VideoInfo, max_calls: int = OCR_MAX) -> tup
     items: list[dict] = []
     prev_small, prev = None, []
     calls = reused = errors = 0
-    for i, f in enumerate(iter_frames(path, info, width, fps=fps)):
+    for i, f in enumerate(iter_frames(path, info, width, fps=fps, sample_at_start=True)):
         t = round(i / fps, 3)
         H, W = f.shape[:2]
         small = cv2.resize(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY), (192, max(16, int(192 * H / W) // 8 * 8)), interpolation=cv2.INTER_AREA)
@@ -745,6 +745,14 @@ def classify_cues(cues: list[dict], duration: float) -> None:
                      "text there is a graphic on the picture, not a line")]
         elif c.get("_sub_lane") and not (score >= 3 and c["line_h"] >= 0.05):
             kind = "subtitle"
+        elif (c.get("_sub_lane") and not moving and st.get("stroke")
+              and not (st.get("box") or st.get("multicolor") or st.get("gradient"))
+              and (c.get("anim_in") or {}).get("kind") != "pop"
+              and any(st["stroke"] == (o.get("style") or {}).get("fill")
+                      and _same_lane(c, o, check_fill=False) for o in lanes[c["lane"]] if o is not c)):
+            # On a solid background OCR can swap fill and outline. The same glyph colour
+            # on another line in this subtitle lane lets the normal style vote recover it.
+            kind = "subtitle"
         elif cy < 0.3 and (dur >= 0.5 * duration or dur >= 8) and not moving and c.get("_lane_texts", 1) == 1:
             kind = "title"
         elif moving or c.get("_lane_texts", 1) >= 2:
@@ -807,7 +815,7 @@ def dense_pass(path: str | Path, info: VideoInfo, cues: list[dict]) -> tuple[np.
     for c in cues:
         c["_dense"] = []
     win = 1.0
-    for i, g in enumerate(iter_frames(path, info, DENSE_W, gray=True, fps=fps)):
+    for i, g in enumerate(iter_frames(path, info, DENSE_W, gray=True, fps=fps, sample_at_start=bool(cues))):
         t = i / fps
         H, W = g.shape
         small.append(cv2.resize(g, (SMALL_W, max(8, int(round(SMALL_W * H / W)))), interpolation=cv2.INTER_AREA))
@@ -1976,25 +1984,63 @@ def apply_review(pack: dict) -> None:
                                                 "where": str(m.get("where", "")), "confidence": "confirmed", "source": "agent"})
 
 
-def finalize_pack(breakdown: dict, out: Path, *, has_effects_stem: bool = False) -> dict | None:
+def _same_lane(a: dict, b: dict, *, check_fill: bool = True) -> bool:
+    """Two text cues shown one after the other in one place, with letters of one size and colour: a subtitle lane."""
+    if any(len(c.get("bbox") or ()) != 4 for c in (a, b)):
+        return False  # old reports can lack position data
+    ax, ay, aw, ah = a["bbox"]
+    bx, by, bw, bh = b["bbox"]
+    la = a.get("line_h") or ah / max(1, len(a.get("lines") or [1]))
+    lb = b.get("line_h") or bh / max(1, len(b.get("lines") or [1]))
+    fills = {(c.get("style") or {}).get("fill_name") for c in (a, b)}
+    return (abs((ay + ah) - (by + bh)) < 0.05 or abs((ay + ah / 2) - (by + bh / 2)) < 0.05) \
+        and abs((ax + aw / 2) - (bx + bw / 2)) < 0.12 and 0.75 < la / max(1e-6, lb) < 1.33 \
+        and (not check_fill or len(fills) == 1 or None in fills) \
+        and min(a["t1"], b["t1"]) - max(a["t0"], b["t0"]) < 0.5
+
+
+def mark_scene_words(cues: list[dict], shots: list[dict]) -> None:
+    """Set each cue's shot and whether its words belong to the picture (filmed or rendered in it) rather than
+    being laid over it in post."""
     from .classify import _same_words
 
-    """After shots are labelled and the audio plan exists: SFX alignment, exports, summary lines."""
-    pack = breakdown.get("packaging")
-    if not pack:
-        return None
-    out = Path(out)
-    labels = {r["id"]: r["base"]["label"] for r in breakdown["shots"]}
-    for c in pack.get("text_cues", []):
+    labels = {r["id"]: r["base"]["label"] for r in shots}
+    listed: dict[int, list[dict]] = {}
+    unlisted: list[dict] = []
+    for c in cues:
         mid = (c["t0"] + c["t1"]) / 2
-        r = next((r for r in breakdown["shots"] if r["start"] <= mid < r["end"]), None)
+        r = next((r for r in shots if r["start"] <= mid < r["end"]), None)
         c["shot"] = r["index"] if r else None
         # on a rendered / recorded picture, words are the picture's content, not a separate overlay
         c["part_of_picture"] = bool(r and labels[r["id"]] in ("code_render", "screen_capture") and c["kind"] not in ("subtitle",))
         # an image reader listed this shot's post-production words: the rest is text filmed in the scene
         said = shot_overlay_text(r) if r else None
-        if isinstance(said, list) and not any(_same_words(c["text"], o) for o in said):  # [] = no post words in this shot
+        if isinstance(said, list):  # [] = no post words in this shot
+            if not any(_same_words(c["text"], o) for o in said):
+                unlisted.append(c)
+            elif c["kind"] == "subtitle":
+                listed.setdefault(c["shot"], []).append(c)
+    for c in unlisted:
+        # the reader sees a few frames, not every line: words that take turns in the lane of a line it did list
+        # (same height on screen, same letter size and colour) are that line's followers, not the scene's; a piece
+        # of words already on screen at that moment (one line of a block read alone) is not a line of its own
+        follower = c["kind"] == "subtitle" and any(
+            _same_lane(c, o) for o in listed.get(c["shot"], ())
+        )
+        if not follower or any(
+            o["t0"] <= c["t0"] and c["t1"] <= o["t1"] and len(o["text"]) > len(c["text"])
+            and _same_words(c["text"], o["text"]) for o in cues
+        ):
             c["part_of_picture"] = True
+
+
+def finalize_pack(breakdown: dict, out: Path, *, has_effects_stem: bool = False) -> dict | None:
+    """After shots are labelled and the audio plan exists: SFX alignment, exports, summary lines."""
+    pack = breakdown.get("packaging")
+    if not pack:
+        return None
+    out = Path(out)
+    mark_scene_words(pack.get("text_cues", []), breakdown["shots"])
     src = breakdown.get("source") or {}
     frame_h = src.get("width") if src.get("rotation") in (90, 270) else src.get("height")
     if src.get("path"):
@@ -2016,6 +2062,14 @@ def finalize_pack(breakdown: dict, out: Path, *, has_effects_stem: bool = False)
     events = visual_events(cues, stickers, cuts)
     pack["sfx_alignment"] = align_sfx(sfx, events)
     pack["summary_zh"] = summary_lines({**pack, "stickers": stickers}, pack["sfx_alignment"])
+    verbatim = pack.get("subtitle_verbatim")
+    if verbatim is None and ((breakdown.get("analysis") or {}).get("vlm") or {}).get("whole_audio"):
+        subs = (breakdown.get("whole_video_vlm") or {}).get("subtitles") or {}
+        verbatim = subs.get("verbatim") if isinstance(subs, dict) else None
+    if isinstance(verbatim, bool) and any(c["kind"] == "subtitle" for c in cues):
+        pack["summary_zh"].append(
+            T("字幕逐句跟随原声台词。", "Captions follow the spoken lines verbatim.") if verbatim else
+            T("画面只显示关键词或短句，完整台词见原声转写。", "Captions highlight keywords or short phrases. See the transcript for full dialogue."))
     d = out / "packaging"
     d.mkdir(parents=True, exist_ok=True)
     srt = to_srt(cues)

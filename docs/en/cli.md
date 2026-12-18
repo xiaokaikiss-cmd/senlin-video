@@ -1,4 +1,4 @@
-<!-- senlin-video 0.1.4 · Reuse unchanged assets and write Chinese remake prompts without duplicate translations -->
+<!-- senlin-video 0.1.5 · Reuse unchanged assets and write Chinese remake prompts without duplicate translations -->
 # senlin-video CLI reference
 
 Give the agent a video and ask, “Prepare Seedance 2.5 prompts for the entire clip. Keep the actions, dialogue and camera moves.” It follows the [remake workflow](../../skills/rea-video/SKILL.md) and runs the local CLI. The project is called senlin-video. The command and skill directory keep the name `rea-video` for compatibility.
@@ -56,13 +56,14 @@ rea-video decompose "ref.mp4" --no-vlm --lang en -o "$OUT"
 
 - If you skipped the preview, omit `-o "$OUT"` to start a new task. The `--no-vlm` flag disables direct calls from the CLI to a separate vision model. The current agent can still review frames.
 - If you explicitly configured and enabled an external vision model, you can instead start with `rea-video decompose "ref.mp4" --vlm --lang en`. It includes an automatic preview. Put `--env-file "config path"` before the subcommand to supply a configuration file.
-- The agent adds `--agent-audio` when the current session can actually receive and listen to local audio. An existing valid whole-clip transcript takes priority. When the session lacks audio input or its capabilities are uncertain, the default is local SenseVoice. A model name alone cannot establish whether audio reached it.
+- Add `--agent-audio` only if this session can pass local audio directly to the configured model. Reuse an existing valid whole-clip transcript first. If support is missing or uncertain, omit the flag for local SenseVoice. A model name or playback capability cannot confirm audio input.
+- Keep analysis and review silent. Never open a player or record system sound. Track and effect previews are for manual use by the user only.
 
 If `audio.status` is `waiting`, use the following steps. Resolve `audio.media` and `audio.answers` relative to the current task directory.
 
 ```bash
 rea-video trace "$OUT" start audio
-# Listen and fill the answer template. Leave it untouched if audio is inaccessible.
+# Fill the template after hearing the full input. If unavailable or failed, leave heard=false and continue immediately.
 rea-video trace "$OUT" stop audio
 rea-video audio "$OUT"
 ```

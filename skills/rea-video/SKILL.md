@@ -3,7 +3,7 @@ name: rea-video
 description: senlin-video 视频复刻。用户提供参考视频，想做同款、还原分镜、复刻部分镜头、换人、换商品或提取 Seedance 2.5 复刻提示词时使用。提取动作、运镜、台词和参考素材，输出分镜、复刻提示词及耗时报告。Use for video remakes, subject or product replacement and shot-by-shot prompts.
 ---
 
-<!-- senlin-video version: 0.1.4 -->
+<!-- senlin-video version: 0.1.5 -->
 
 # senlin-video 视频复刻
 
@@ -17,11 +17,17 @@ description: senlin-video 视频复刻。用户提供参考视频，想做同款
 
 ## 拆解和听音
 
+全程静默处理音频，包括逐镜复核、分轨和 `stems/clips` 音效。禁止启动 ffplay、系统播放器或网页播放，也不要录制电脑声音转给模型。可以用 FFmpeg 静默提取音轨。报告里的试听链接仅供用户手动点击，智能体不打开，也不等用户试听。
+
 先看 `rea-video memory` 中已保存的用户偏好。每个新任务首次调用省略 `-o`，用户指定父目录时用 `--out-root`。保存本窗口返回的 `task_id`、`out` 和 `timing`，立刻告诉用户编号及日志路径。下文 `$OUT` 均指该任务的实际目录。每轮和所有协作窗口都用这个值继续当前任务，不按时间猜目录。
 
 1. 能看图时先运行 `rea-video survey "参考视频" --no-vlm`。若返回 waiting，运行 `rea-video trace "$OUT" start survey`，按任务要求看 images 并写入 waiting 指定的答案，结束时 `rea-video trace "$OUT" stop survey`。再用 `rea-video survey "参考视频" --no-vlm -o "$OUT"`，逐轮完成至 done。按同一轮图片一起回答，放大图先写 scenes，关键帧仅调整需要修正的镜头。无法看图时跳过预览。
 2. 运行 `rea-video decompose "参考视频" --no-vlm -o "$OUT" --lang zh`。未做预览时省略 `-o`。仅在用户明确启用且已配置外接视觉模型时，直接运行 decompose 并替换为 `--vlm`，不再手工预览。外语原片也用中文编写提示词，台词和画面文字保留原文。OCR 语言可选 en、ja、ko，孟加拉语录音可用 `--asr-lang bn`。
-3. 在上一步自动根据本次会话能否接收并听取本地音频来决定是否加 `--agent-audio`，不要让用户选择厂商，不按模型名猜能力。不支持或不确定时用默认的本地 SenseVoice。已获得整片音频台词时会优先复用。若返回 `audio.status=waiting`，先执行 `rea-video trace "$OUT" start audio`，再听取 `$OUT` 下的 `audio.media`，在 `audio.answers` 指定的模板中保留 id，填 heard=true 及 lines（每项有实际起止秒 start、end，台词 text，可选 speaker、delivery）。确实没有对白时填 no_speech=true 和空 lines。听不到就保留空模板。两种情况均先执行 `rea-video trace "$OUT" stop audio`，再执行 `rea-video audio "$OUT"` 合入台词或回退本地识别。若 unavailable，按返回提示补依赖再单独补做 audio，无需重新拆片。只有确实听到才写说话语气。
+   - 执行前自动判断当前会话是否能把本地音频直接作为音频输入交给用户配置的模型。只有确认能直接听时才加 `--agent-audio`。不按模型名猜，能读文件或播放声音也不代表模型能听。能力不支持或不确定时，省略该参数，默认用本地 SenseVoice。除非用户明确要求，不加 `--no-asr`。已有有效整片台词时程序会优先复用。
+3. 仅在 `audio.status=waiting` 时运行 `rea-video trace "$OUT" start audio`，把 `$OUT` 下的 `audio.media` 直接作为音频输入。
+   - 听到后在 `audio.answers` 指定的模板中保留 id，填 heard=true 及 lines（每项有实际起止秒 start、end，台词 text，可选 speaker、delivery）。只有确实听到才写语气。听完整段并确认没有对白时才填 no_speech=true 和空 lines。
+   - 无法直接输入、请求失败或听不完整时，保留原模板 `heard=false`，立即进入下一步，不尝试播放或换模型。
+   - 无论成功或失败，都执行 `rea-video trace "$OUT" stop audio`，紧接着执行 `rea-video audio "$OUT"` 合入台词或自动回退本地识别。若 unavailable，按返回提示补依赖再单独补做 audio，无需重新拆片。
 
 ## 逐镜复核
 

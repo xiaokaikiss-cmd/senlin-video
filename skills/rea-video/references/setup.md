@@ -19,7 +19,7 @@ rea-video doctor --skill-dir "<本次实际读取的 SKILL.md 所在目录>" --j
 
 ## 分析模型
 
-通常直接用当前窗口的模型看图和听音，无需安装独立模型接口。只有用户明确启用外接分析才使用 --vlm。自定义接口需同时提供 REA_VLM_BASE_URL、REA_VLM_API_KEY 和 REA_VLM_MODEL。直接使用 Gemini 时需提供 REA_GEMINI_MODEL 和相应的密钥，只有密钥不会自动替用户选模型。明确指定 agy 或 Claude 客户端时沿用客户端选择，除非用户另外指定模型。配置缺失时用当前窗口继续能做的工作，不要自动换供应商。
+通常用当前窗口的模型看图。当前会话能直接传音频给该模型时由模型听音，否则默认用本地 SenseVoice 识别台词，不打开播放器。无需安装独立模型接口。只有用户明确启用外接分析才使用 --vlm。自定义接口需同时提供 REA_VLM_BASE_URL、REA_VLM_API_KEY 和 REA_VLM_MODEL。直接使用 Gemini 时需提供 REA_GEMINI_MODEL 和相应的密钥，只有密钥不会自动替用户选模型。明确指定 agy 或 Claude 客户端时沿用客户端选择，除非用户另外指定模型。配置缺失时用当前窗口继续能做的工作，不要自动换供应商。
 
 ## 首次安装或更新
 

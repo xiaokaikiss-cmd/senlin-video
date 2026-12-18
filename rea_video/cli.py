@@ -109,8 +109,12 @@ def cmd_decompose(args) -> int:
     res = {**output_info(out), "shots": b["summary"]["shots"], "audio": b.get("audio_route"),
            "vlm": b["summary"]["vlm"], "report": str(out / "report.html")}
     if (b.get("audio_route") or {}).get("status") == "waiting":
-        res["next"] = U(f'听取指定音轨后填写音频模板，无法听取时留空。运行 rea-video audio "{out}"。',
-                        f'Fill the audio template if audible, otherwise leave blank. Run rea-video audio "{out}".')
+        res["next"] = U(
+            '仅通过当前模型的直接音频输入读取 audio.media，禁止播放或录制系统声音。听完整段后填写 audio.answers。'
+            f'无法直接听或请求失败时保留 heard=false，无需等待。两种情况都立即运行 rea-video audio "{out}"。',
+            'Use the current model’s native audio input for audio.media. Do not play audio or record system sound. '
+            'Fill audio.answers only after hearing the full track. If unsupported or failed, leave heard=false. '
+            f'In either case run rea-video audio "{out}" immediately.')
     elif b.get("shots"):
         res["next"] = U(f'运行 rea-video review "{out}" 补充人物、动作、构图和运镜。',
                         f'Run rea-video review "{out}" to review subjects, action, framing and camera movement.')
@@ -1062,7 +1066,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--max-vlm-shots", type=int, default=60, help="逐镜分析最多调用 VLM 的次数（默认 60），其余镜头沿用本地分析结果")
     d.add_argument("--engine", help="复刻提示词的目标格式。未指定且无偏好时使用 Seedance 2.5 格式，不提交视频生成任务")
     d.add_argument("--meta", help='平台元数据 JSON，例如 {"music": {"title": "xx", "author": "yy"}}')
-    d.add_argument("--agent-audio", action="store_true", help="当前智能体能收听本次音频，优先交给它听取")
+    d.add_argument("--agent-audio", action="store_true", help="仅当当前模型可直接接收音频时使用，禁止播放。否则省略，默认本地 SenseVoice")
     d.add_argument("--no-asr", action="store_true", help="不做本地语音识别（装了 rea-video[asr] 才会做：在人声干声上识别台词和时间，首次使用下载约 160 MB 模型）")
     d.add_argument("--asr-lang", choices=ASR_LANGS, help="台词的语言：auto（默认，SenseVoice 自动识别中/英/日/韩/粤）、bn 孟加拉语（换用孟加拉语识别模型，首次使用自动下载约 90 MB）；也可用 prefs asr_lang 设成默认")
     d.add_argument("--no-speakers", action="store_true", help="不区分说话人（装了 rea-video[asr] 才会做：在人声干声上分出谁在什么时候说话，多人时每人输出一条 stems/voice_S1.wav；首次使用下载约 35 MB 模型）")
